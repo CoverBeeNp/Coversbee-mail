@@ -1,9 +1,12 @@
+import type { Metadata } from 'next'
 import { listExpenseCategories } from '@/lib/expenses/categories'
 import { listExpenses } from '@/lib/expenses/expenses'
 import { categorySpending } from '@/lib/analytics/categorySpending'
 import { CategoryForm } from './CategoryForm'
 import { DeleteCategoryButton } from './DeleteCategoryButton'
 import { formatAmount } from '@/lib/format'
+
+export const metadata: Metadata = { title: 'Expense categories' }
 
 export const dynamic = 'force-dynamic'
 

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { listExpenses } from '@/lib/expenses/expenses'
 import { listExpenseCategories } from '@/lib/expenses/categories'
@@ -8,6 +9,8 @@ import { AddExpenseModal } from './AddExpenseModal'
 import { formatAmount, formatDate } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../ExportCsvButton'
+
+export const metadata: Metadata = { title: 'Expenses' }
 
 export const dynamic = 'force-dynamic'
 

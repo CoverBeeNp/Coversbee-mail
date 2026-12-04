@@ -1,7 +1,10 @@
+import type { Metadata } from 'next'
 import { listExpenses } from '@/lib/expenses/expenses'
 import { listExpenseCategories } from '@/lib/expenses/categories'
 import { ExpenseForm } from '../../ExpenseForm'
 import { notFound } from 'next/navigation'
+
+export const metadata: Metadata = { title: 'Edit expense' }
 
 export const dynamic = 'force-dynamic'
 

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -6,6 +7,8 @@ import { DEFAULT_RETAIN_DAYS, RETAIN_DAY_OPTIONS, lapsedCustomers } from '@/lib/
 import { formatAmount, formatDate } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../../finance/ExportCsvButton'
+
+export const metadata: Metadata = { title: 'Retain Customer' }
 
 export const dynamic = 'force-dynamic'
 

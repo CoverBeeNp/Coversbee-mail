@@ -11,6 +11,7 @@ export function DeleteCategoryButton({ id }: { id: string }) {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (!confirm('Delete this category? This can’t be undone.')) return
     setPending(true)
     setError(null)
     try {

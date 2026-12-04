@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { listManualOrders, getNextManualOrderNumber } from '@/lib/orders/manualOrders'
 import { listDeviceModelOptions } from '@/lib/orders/deviceModelOptions'
 import { DeleteManualOrderButton } from './DeleteManualOrderButton'
@@ -5,6 +6,8 @@ import { AddOrderModal } from './AddOrderModal'
 import { formatAmount, formatDate } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../../finance/ExportCsvButton'
+
+export const metadata: Metadata = { title: 'Orders outside Blanxer' }
 
 export const dynamic = 'force-dynamic'
 
