@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
 
@@ -54,7 +55,10 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label htmlFor="password" className="field-label">Password</label>
+            <div className="flex items-baseline justify-between">
+              <label htmlFor="password" className="field-label">Password</label>
+              <Link href="/forgot-password" className="text-xs text-muted hover:text-ink">Forgot password?</Link>
+            </div>
             <input
               id="password"
               type="password"

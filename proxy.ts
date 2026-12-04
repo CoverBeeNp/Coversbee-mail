@@ -1,9 +1,9 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-// Reached from email links, never by a logged-in staff member — must stay
-// public even though the matcher below otherwise covers all of /api/:path*.
-const PUBLIC_PATHS = ['/login', '/api/unsubscribe']
+// Reached from email links or by someone who can't log in — must stay public
+// even though the matcher below otherwise covers all of /api/:path*.
+export const PUBLIC_PATHS = ['/login', '/api/unsubscribe', '/api/auth/forgot-password', '/api/auth/reset-password']
 
 export async function proxy(request: NextRequest) {
   if (PUBLIC_PATHS.some((path) => request.nextUrl.pathname.startsWith(path))) {

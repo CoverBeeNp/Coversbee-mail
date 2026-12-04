@@ -15,7 +15,9 @@ Campaigns were removed on 2026-10-31. The `campaigns` and `campaign_recipients` 
 
 Everything sits in one app with one sidebar, ordered around the working day: **Today** lists what needs doing and how the month is tracking, followed by Orders and Finance. "Sync from Blanxer" is always in the sidebar.
 
-Staff sign in with a Supabase account; there's no public signup, and every page and API route requires a login except the customer-facing unsubscribe link.
+Staff sign in with a Supabase account; there's no public signup, and every page and API route requires a login except the customer-facing unsubscribe link and password reset.
+
+**Forgotten passwords.** "Forgot password?" on the login page asks for an email. If it belongs to a staff account, the app creates a one-time Supabase recovery link and sends it from the Zoho mailbox (not Supabase's own mailer). The form answers the same way for unknown emails, and only one link per account goes out every 5 minutes. Opening the link doesn't use it up; the token is spent only when the new password is saved, so email scanners can't break it. The link lasts as long as Supabase's email OTP expiry (Authentication → Sign In / Providers → Email, 1 hour by default).
 
 ## Environment variables
 
@@ -30,7 +32,7 @@ Copy `.env.example` to `.env.local` and fill in:
 | `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` | Zoho Mail OAuth credentials (see below). Server-only. |
 | `ZOHO_ACCOUNT_ID` | The Zoho Mail account ID for the sending mailbox. |
 | `ZOHO_FROM_ADDRESS` | Sending address, e.g. `info@coversbee.com.np`. |
-| `NEXT_PUBLIC_APP_URL` | The app's own public URL (e.g. `https://coversbee-mail.vercel.app`, or `http://localhost:3000` locally), used for the logo and unsubscribe link in every email. |
+| `NEXT_PUBLIC_APP_URL` | The app's own public URL (e.g. `https://coversbee-mail.vercel.app`, or `http://localhost:3000` locally), used for the logo and unsubscribe link in every email, and for password reset links. |
 
 ## Setting up a fresh Supabase project
 
