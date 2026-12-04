@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Image from 'next/image'
 import { notFound } from 'next/navigation'
 import { getStatement } from '@/lib/statements/statements'
@@ -19,6 +20,11 @@ function deltaLabel(current: number, previous: number | null): string | null {
   const percent = ((current - previous) / Math.abs(previous)) * 100
   const sign = percent >= 0 ? '+' : ''
   return `${sign}${formatPercent(percent)} vs prior month`
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ month: string }> }): Promise<Metadata> {
+  const { month } = await params
+  return { title: /^\d{4}-\d{2}/.test(month) ? `${formatMonthLabel(month)} statement` : 'Statement' }
 }
 
 export default async function StatementDetailPage({ params }: { params: Promise<{ month: string }> }) {

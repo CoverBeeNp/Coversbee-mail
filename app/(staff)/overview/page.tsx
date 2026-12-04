@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
@@ -12,6 +13,8 @@ import { loadOrdersMissingEmail } from '@/lib/orders/unsentEmails'
 import { LATE_AFTER_DAYS, lateOrders } from '@/lib/analytics/deliverySpeed'
 import { ORDER_STATUS_BADGE, ORDER_STATUS_LABEL, blanxerStatusLabel, type OrderStatus } from '@/lib/types'
 import { StatTile, signedTone } from '../StatTile'
+
+export const metadata: Metadata = { title: 'Today' }
 
 const ORDER_STATUSES: OrderStatus[] = ['received', 'dispatched', 'out_for_delivery', 'delivered', 'cancelled']
 

@@ -10,6 +10,7 @@ export function DeleteExpenseButton({ id }: { id: string }) {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (!confirm('Delete this expense? This can’t be undone.')) return
     setPending(true)
     await deleteExpense(id)
     router.refresh()

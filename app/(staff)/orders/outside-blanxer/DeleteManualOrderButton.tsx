@@ -10,6 +10,7 @@ export function DeleteManualOrderButton({ id }: { id: string }) {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
+    if (!confirm('Delete this order? This can’t be undone.')) return
     setPending(true)
     await deleteManualOrder(id)
     router.refresh()

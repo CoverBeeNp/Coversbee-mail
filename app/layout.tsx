@@ -9,7 +9,7 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "Coversbee Data",
+  title: { template: "%s · Coversbee Data", default: "Coversbee Data" },
   description: "CoversBee staff order and finance tool",
 };
 

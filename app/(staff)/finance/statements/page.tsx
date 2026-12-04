@@ -1,7 +1,10 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { listStatements } from '@/lib/statements/statements'
 import { GenerateStatementForm } from './GenerateStatementForm'
 import { formatAmount, formatDate, formatPercent } from '@/lib/format'
+
+export const metadata: Metadata = { title: 'Statements' }
 
 export const dynamic = 'force-dynamic'
 

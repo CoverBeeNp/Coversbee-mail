@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
@@ -17,6 +18,8 @@ import { DashboardCharts } from './DashboardCharts'
 import { InsightCharts } from './InsightCharts'
 import { KpiTiles, type InsightTile } from './KpiTiles'
 import { DashboardTopBar } from './DashboardTopBar'
+
+export const metadata: Metadata = { title: 'Finance data' }
 
 export const dynamic = 'force-dynamic'
 
