@@ -6,6 +6,9 @@ const detailMock = vi.fn()
 const saveOrderMock = vi.fn()
 const fetchAllRowsMock = vi.fn()
 const cursorUpdates: any[] = []
+const rawUpserts: any[][] = []
+let storedOrders: any[] = []
+let storedRaw: any[] | Error = []
 
 vi.mock('@/lib/blanxer/client', () => ({
   exchangeBlanxerApiKey: async () => ({ token: 'tok', storeId: 'store' }),
@@ -19,7 +22,10 @@ vi.mock('@/lib/supabase/fetchAllRows', () => ({ fetchAllRows: (...args: any[]) =
 import { syncFromBlanxer } from './sync'
 
 const supabase: any = {
-  from: () => ({ update: (values: any) => ({ eq: async () => { cursorUpdates.push(values); return { error: null } } }) }),
+  from: () => ({
+    update: (values: any) => ({ eq: async () => { cursorUpdates.push(values); return { error: null } } }),
+    upsert: async (rows: any[]) => { rawUpserts.push(rows); return { error: null } },
+  }),
 }
 const now = new Date('2026-10-31T12:00:00.000Z')
 const T1 = '2026-10-01T00:00:00.000Z'
@@ -43,11 +49,23 @@ describe('syncFromBlanxer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     cursorUpdates.length = 0
+    rawUpserts.length = 0
+    storedOrders = []
+    storedRaw = []
     listMock.mockReset()
     detailMock.mockImplementation(async (_t: string, _s: string, id: string) => ({ _id: id }))
     saveOrderMock.mockResolvedValue('updated')
-    fetchAllRowsMock.mockResolvedValue([])
+    fetchAllRowsMock.mockImplementation(async (_s: any, table: string) => {
+      if (table === 'orders') return storedOrders
+      if (storedRaw instanceof Error) throw storedRaw
+      return storedRaw
+    })
   })
+
+  // Every listed order already has an up-to-date raw copy.
+  function rawUpToDate(orders: any[]) {
+    storedRaw = orders.map((o) => ({ blanxer_id: o._id, blanxer_updated_at: o.updated_at }))
+  }
 
   it('reads the whole history, not only recent orders', async () => {
     listReturns([])
@@ -56,27 +74,30 @@ describe('syncFromBlanxer', () => {
   })
 
   it('fetches details only for new and changed orders', async () => {
-    listReturns([order('same', T1), order('changed', T2), order('new', T1)])
-    fetchAllRowsMock.mockResolvedValue([
+    const orders = [order('same', T1), order('changed', T2), order('new', T1)]
+    listReturns(orders)
+    rawUpToDate(orders)
+    storedOrders = [
       { blanxer_id: 'same', blanxer_updated_at: '2026-10-01T00:00:00+00:00' },
       { blanxer_id: 'changed', blanxer_updated_at: T1 },
-    ])
+    ]
     saveOrderMock.mockImplementation(async (_s: any, o: any) => (o.blanxerId === 'new' ? 'inserted' : 'updated'))
     const result = await syncFromBlanxer(supabase, 'key', { now })
     expect(detailMock.mock.calls.map((c) => c[2]).sort()).toEqual(['changed', 'new'])
-    expect(result).toMatchObject({ listed: 3, imported: 1, updated: 1, remaining: 0, complete: true })
+    expect(result).toMatchObject({ listed: 3, imported: 1, updated: 1, remaining: 0, rawRemaining: 0, complete: true })
   })
 
   it('treats an order never read as changed', async () => {
     listReturns([order('a', T1)])
-    fetchAllRowsMock.mockResolvedValue([{ blanxer_id: 'a', blanxer_updated_at: null }])
+    rawUpToDate([order('a', T1)])
+    storedOrders = [{ blanxer_id: 'a', blanxer_updated_at: null }]
     await syncFromBlanxer(supabase, 'key', { now })
     expect(detailMock).toHaveBeenCalledOnce()
   })
 
   it('handles new orders before updates', async () => {
     listReturns([order('known', T2), order('new', T1)])
-    fetchAllRowsMock.mockResolvedValue([{ blanxer_id: 'known', blanxer_updated_at: T1 }])
+    storedOrders = [{ blanxer_id: 'known', blanxer_updated_at: T1 }]
     await syncFromBlanxer(supabase, 'key', { now })
     expect(saveOrderMock.mock.calls[0][1].blanxerId).toBe('new')
   })
@@ -84,7 +105,7 @@ describe('syncFromBlanxer', () => {
   it('stops at the deadline, reports what is left and leaves the sync time alone', async () => {
     listReturns(Array.from({ length: 7 }, (_, i) => order(`o${i}`, T1, i)))
     const result = await syncFromBlanxer(supabase, 'key', { now, deadline: Date.now() - 1 })
-    expect(result).toMatchObject({ updated: 0, remaining: 7, complete: false })
+    expect(result).toMatchObject({ updated: 0, remaining: 7, rawRemaining: 0, complete: false })
     expect(cursorUpdates).toEqual([])
   })
 
@@ -106,6 +127,69 @@ describe('syncFromBlanxer', () => {
     const result = await syncFromBlanxer(supabase, 'key', { now })
     expect(result.complete).toBe(false)
     expect(result.errors).toHaveLength(1)
+  })
+
+  it('keeps a full copy of every changed order it fetches', async () => {
+    listReturns([order('new', T1, 7)])
+    await syncFromBlanxer(supabase, 'key', { now })
+    expect(rawUpserts).toHaveLength(1)
+    expect(rawUpserts[0][0]).toMatchObject({
+      blanxer_id: 'new',
+      order_number: '7',
+      list_created_at: T1,
+      blanxer_updated_at: T1,
+      payload: { _id: 'new' },
+    })
+  })
+
+  it('fills missing copies of unchanged orders without saving the orders again', async () => {
+    const orders = [order('a', T1), order('b', T1)]
+    listReturns(orders)
+    storedOrders = orders.map((o) => ({ blanxer_id: o._id, blanxer_updated_at: T1 }))
+    storedRaw = [{ blanxer_id: 'a', blanxer_updated_at: T1 }]
+    const result = await syncFromBlanxer(supabase, 'key', { now })
+    expect(saveOrderMock).not.toHaveBeenCalled()
+    expect(detailMock.mock.calls.map((c) => c[2])).toEqual(['b'])
+    expect(rawUpserts.flat().map((r) => r.blanxer_id)).toEqual(['b'])
+    expect(result).toMatchObject({ rawRemaining: 0, complete: true })
+  })
+
+  it('refreshes a copy older than the listed order', async () => {
+    listReturns([order('a', T2)])
+    storedOrders = [{ blanxer_id: 'a', blanxer_updated_at: T2 }]
+    storedRaw = [{ blanxer_id: 'a', blanxer_updated_at: T1 }]
+    await syncFromBlanxer(supabase, 'key', { now })
+    expect(saveOrderMock).not.toHaveBeenCalled()
+    expect(rawUpserts.flat().map((r) => r.blanxer_id)).toEqual(['a'])
+  })
+
+  it('reports copies left at the deadline', async () => {
+    const orders = Array.from({ length: 3 }, (_, i) => order(`o${i}`, T1, i))
+    listReturns(orders)
+    storedOrders = orders.map((o) => ({ blanxer_id: o._id, blanxer_updated_at: T1 }))
+    const result = await syncFromBlanxer(supabase, 'key', { now, deadline: Date.now() - 1 })
+    expect(result).toMatchObject({ remaining: 0, rawRemaining: 3 })
+    expect(detailMock).not.toHaveBeenCalled()
+  })
+
+  it('does not hold back the order sync when a copy fails', async () => {
+    const orders = [order('a', T1, 1)]
+    listReturns(orders)
+    storedOrders = [{ blanxer_id: 'a', blanxer_updated_at: T1 }]
+    detailMock.mockRejectedValue(new Error('Blanxer order detail failed (500)'))
+    const result = await syncFromBlanxer(supabase, 'key', { now })
+    expect(result.complete).toBe(true)
+    expect(result.errors).toEqual(['Raw copy of order #1: Blanxer order detail failed (500)'])
+  })
+
+  it('still syncs orders when the raw table cannot be read', async () => {
+    listReturns([order('new', T1)])
+    storedRaw = new Error('Failed to load raw_blanxer_orders: relation does not exist')
+    const result = await syncFromBlanxer(supabase, 'key', { now })
+    expect(saveOrderMock).toHaveBeenCalledOnce()
+    expect(rawUpserts).toEqual([])
+    expect(result.errors).toEqual(['Failed to load raw_blanxer_orders: relation does not exist'])
+    expect(result.complete).toBe(false)
   })
 
   it('records the sync time after a clean run', async () => {

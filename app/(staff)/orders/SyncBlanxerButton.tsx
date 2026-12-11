@@ -32,6 +32,7 @@ export function SyncBlanxerButton() {
       } else {
         const parts = [`${body.imported} new`, `${body.updated} updated`]
         if (body.remaining) parts.push(`${body.remaining} still to do`)
+        if (body.rawRemaining) parts.push(`${body.rawRemaining} full copies still to save`)
         if (body.errors?.length) parts.push(`${body.errors.length} failed`)
         setResult(parts.join(', '))
         window.dispatchEvent(new Event(ORDERS_SYNCED_EVENT))

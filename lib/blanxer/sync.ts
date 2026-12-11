@@ -3,6 +3,7 @@ import { exchangeBlanxerApiKey, listBlanxerOrders, getBlanxerOrderDetail } from 
 import { mapBlanxerOrder } from '@/lib/blanxer/mapOrder'
 import { monthWindows } from '@/lib/blanxer/dateWindows'
 import { saveOrder } from '@/lib/orders/saveOrder'
+import { needsRawCopy, saveRawOrders, toRawRow, type RawOrderRow, type StoredRawOrder } from '@/lib/blanxer/rawOrders'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import type { BlanxerOrderListItem } from '@/lib/blanxer/types'
 
@@ -16,6 +17,8 @@ export type SyncResult = {
   imported: number
   updated: number
   remaining: number
+  // Older orders still waiting for their raw copy (raw_blanxer_orders).
+  rawRemaining: number
   errors: string[]
   complete: boolean
 }
@@ -30,6 +33,10 @@ function isUnchanged(item: BlanxerOrderListItem, stored: StoredOrder | undefined
 // Makes this project match Blanxer. Listing the full history is cheap, so every
 // sync compares every order and fetches details only for those that changed.
 // Nothing is ever deleted: an order missing from Blanxer stays here.
+//
+// Every detail fetched is also kept whole in raw_blanxer_orders. Orders whose
+// copy is missing or stale are fetched afterwards, in a pass that writes only
+// that copy and never touches `orders`, so they can't hold back real changes.
 //
 // `deadline` lets a caller with a time limit stop early. Unfinished orders are
 // still marked as changed, so the next run picks them up.
@@ -58,6 +65,20 @@ export async function syncFromBlanxer(
 
   const stored = await fetchAllRows<StoredOrder>(supabase, 'orders', 'id, blanxer_id, blanxer_updated_at', 'created_at')
   const storedById = new Map(stored.map((row) => [row.blanxer_id, row]))
+  // Raw copies are extra: if their table can't be read (say migration 0016
+  // isn't applied yet), orders still sync and the problem is reported.
+  let rawById: Map<string, StoredRawOrder> | null = null
+  try {
+    const storedRaw = await fetchAllRows<StoredRawOrder>(
+      supabase,
+      'raw_blanxer_orders',
+      'id, blanxer_id, blanxer_updated_at',
+      'list_created_at'
+    )
+    rawById = new Map(storedRaw.map((row) => [row.blanxer_id, row]))
+  } catch (err) {
+    errors.push((err as Error).message)
+  }
 
   // New orders first, so a time limit can't hold them back behind updates.
   const changed = listed
@@ -72,6 +93,18 @@ export async function syncFromBlanxer(
     if (options.deadline && Date.now() > options.deadline) break
     const batch = changed.slice(i, i + DETAIL_BATCH_SIZE)
     const details = await Promise.allSettled(batch.map((item) => getBlanxerOrderDetail(token, storeId, item._id)))
+
+    if (rawById) {
+      const rawRows: RawOrderRow[] = []
+      details.forEach((detail, index) => {
+        if (detail.status === 'fulfilled') rawRows.push(toRawRow(batch[index], detail.value, options.now))
+      })
+      try {
+        await saveRawOrders(supabase, rawRows)
+      } catch (err) {
+        errors.push((err as Error).message)
+      }
+    }
 
     // Details are fetched in parallel, but saved one at a time so two orders
     // from one new customer can't both create that customer.
@@ -102,5 +135,38 @@ export async function syncFromBlanxer(
     if (error) errors.push(`Failed to record the sync time: ${error.message}`)
   }
 
-  return { listed: listed.length, imported, updated, remaining, errors, complete }
+  // Raw copies only. Orders are already correct, so this pass doesn't affect
+  // `complete`: a failure here is reported and retried on the next sync.
+  const changedIds = new Set(changed.map((item) => item._id))
+  const rawOnly = rawById
+    ? listed.filter((item) => !changedIds.has(item._id) && needsRawCopy(item, rawById.get(item._id)))
+    : []
+  let rawProcessed = 0
+  for (let i = 0; i < rawOnly.length; i += DETAIL_BATCH_SIZE) {
+    if (options.deadline && Date.now() > options.deadline) break
+    const batch = rawOnly.slice(i, i + DETAIL_BATCH_SIZE)
+    const details = await Promise.allSettled(batch.map((item) => getBlanxerOrderDetail(token, storeId, item._id)))
+    const rawRows: RawOrderRow[] = []
+    details.forEach((detail, index) => {
+      const item = batch[index]
+      if (detail.status === 'fulfilled') rawRows.push(toRawRow(item, detail.value, options.now))
+      else errors.push(`Raw copy of order #${item.order_number}: ${(detail.reason as Error).message}`)
+    })
+    rawProcessed += batch.length
+    try {
+      await saveRawOrders(supabase, rawRows)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
+  }
+
+  return {
+    listed: listed.length,
+    imported,
+    updated,
+    remaining,
+    rawRemaining: rawOnly.length - rawProcessed,
+    errors,
+    complete,
+  }
 }
