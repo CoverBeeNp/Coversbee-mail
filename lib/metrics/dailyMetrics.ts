@@ -18,6 +18,11 @@ export const DAILY_METRIC_COLUMNS = [
   'new_customers',
   'returning_orders',
   'expenses',
+  'ad_spend',
+  'ad_impressions',
+  'ad_clicks',
+  'ad_link_clicks',
+  'ad_currency',
 ] as const
 
 export type DailyMetricColumn = (typeof DAILY_METRIC_COLUMNS)[number]

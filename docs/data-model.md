@@ -21,28 +21,33 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | Table | One row per | Notes |
 | --- | --- | --- |
 | `raw_blanxer_orders` | Blanxer order | Full order detail in `payload`. Saved on every sync, and older orders are filled in after real changes (`lib/blanxer/sync.ts`). Holds customer details: service role only |
+| `raw_meta_ad_insights` | Boost (Meta ad) and day | Meta's figures as returned, in the ad account's time zone and currency (`lib/meta/syncAds.ts`). The first sync reads from 2025, later ones re-read the last 28 days, which Meta can still revise |
+| `meta_ads_sync_state` | One row | The ad account's currency and time zone, how far figures are settled, and when they were last read |
 
 ## Clean views
 
 | View | One row per | Notes |
 | --- | --- | --- |
 | `stg_orders` | Order, Blanxer or manual | `is_revenue` (not Cancelled or Returned) and `net_revenue` (total less delivery charge), matching `lib/analytics/orderFilters.ts`. `has_raw` shows whether a full Blanxer copy exists. `channel` is `staff` (Blanxer code 1, entered by staff), `website` (code 2) or `manual` (outside Blanxer). From Blanxer: `channel_code`, `site_origin`, `payment_method`, `payment_status`, `logistics_status`, `city`, `courier_fee`, `promo_total`, `discount_code`. `order_day` is the Nepal date. `customer_order_seq` is 1 for a customer's first real order |
+| `stg_ad_spend` | Boost and day | Spend, impressions, reach, clicks and link clicks as numbers, with the campaign and ad names and the account's `currency`. Reach can't be added up across boosts or days |
+| `stg_ad_actions` | Boost, day and action type | Meta's action counts (post engagement, messages started...) under Meta's own `action_type` names |
 | `stg_order_items` | Order line | From `orders.parsed_items`, with `is_revenue` from its order. `cost_per_item`, `line_cost`, `sku`, `product_id`, `variant_id` and `returned_qty` come from the matching Blanxer line, paired by position and product name. Unpaired lines have no cost, and a cost of 0 counts as not entered |
 
 ## Report views
 
 | View | One row per | Notes |
 | --- | --- | --- |
-| `daily_metrics` | Nepal day, from the first order or expense to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses. Download it as CSV from Finance, or at `/api/data/daily-metrics` |
+| `daily_metrics` | Nepal day, from the first order, expense or ad day to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses, and ad spend, impressions, clicks and link clicks in `ad_currency`. Download it as CSV from Finance, or at `/api/data/daily-metrics` |
 
 Reading `daily_metrics`:
 
 - Days are Nepal dates (`Asia/Kathmandu`). The finance pages still group by UTC date, so a month's total can differ slightly at its edges.
 - `gross_profit` is revenue less product cost only. Expenses already include stock purchases, so don't subtract both.
 - Lines with no cost (including a cost of 0, which means nobody entered it) count as zero cost, so `gross_profit` is overstated on a day with `lines_without_cost` above 0.
+- Ad figures are in the ad account's currency (`ad_currency`), which may not be rupees, and on the ad account's days. Hand-entered ad expenses stay in `expenses`: don't add the two together.
 - `new_customers` counts a customer's first real order. Cancelled and returned orders don't make someone a customer.
 
-`raw_number(jsonb)` reads a Blanxer value as a number only when it is stored as one.
+`raw_number(jsonb)` reads a Blanxer value as a number only when it is stored as one. `raw_decimal(jsonb)` also reads numeric strings, as Meta sends them.
 
 ## App tables
 

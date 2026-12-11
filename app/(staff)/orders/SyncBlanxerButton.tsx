@@ -12,6 +12,21 @@ export const ORDERS_SYNCED_EVENT = 'coversbee:orders-synced'
 const AUTO_SYNC_MS = 15 * 60 * 1000
 const LAST_AUTO_SYNC_KEY = 'coversbee:last-auto-sync'
 
+async function syncMetaAds(): Promise<string[]> {
+  try {
+    const res = await fetch('/api/meta/sync-ads', { method: 'POST' })
+    const body = await res.json()
+    if (!res.ok || !body.ok) return ['ads sync failed']
+    if (body.status !== 'synced') return []
+    const parts = [`${body.rows} ad rows`]
+    if (body.remainingMonths) parts.push(`${body.remainingMonths} ad months still to read`)
+    if (body.errors?.length) parts.push(`${body.errors.length} ad errors`)
+    return parts
+  } catch {
+    return ['ads sync failed']
+  }
+}
+
 export function SyncBlanxerButton() {
   const router = useRouter()
   const [syncing, setSyncing] = useState(false)
@@ -34,6 +49,9 @@ export function SyncBlanxerButton() {
         if (body.remaining) parts.push(`${body.remaining} still to do`)
         if (body.rawRemaining) parts.push(`${body.rawRemaining} full copies still to save`)
         if (body.errors?.length) parts.push(`${body.errors.length} failed`)
+        // Meta ad figures ride along. The route skips when they are under 6
+        // hours old or Meta isn't set up, and then nothing is shown.
+        parts.push(...(await syncMetaAds()))
         setResult(parts.join(', '))
         window.dispatchEvent(new Event(ORDERS_SYNCED_EVENT))
         router.refresh()
