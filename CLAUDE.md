@@ -45,6 +45,8 @@ npm run build                         # production build
 
 **Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code.
 
+**Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column.
+
 ## Conventions
 
 - Path alias `@/*` maps to the repo root (see `tsconfig.json`).
