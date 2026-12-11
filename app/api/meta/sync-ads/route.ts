@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth/requireStaff'
-import { syncMetaAds } from '@/lib/meta/syncAds'
+import { parseAdAccountIds, syncMetaAds } from '@/lib/meta/syncAds'
 
 export const maxDuration = 60
 
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   try {
     const result = await syncMetaAds(createServiceClient(), {
       token: process.env.META_ADS_TOKEN,
-      adAccountId: process.env.META_AD_ACCOUNT_ID,
+      adAccountIds: parseAdAccountIds(process.env.META_AD_ACCOUNT_ID),
       now: new Date(),
       deadline: Date.now() + TIME_BUDGET_MS,
       force: request.nextUrl.searchParams.get('force') === '1',

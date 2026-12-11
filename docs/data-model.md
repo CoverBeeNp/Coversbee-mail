@@ -22,7 +22,7 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | --- | --- | --- |
 | `raw_blanxer_orders` | Blanxer order | Full order detail in `payload`. Saved on every sync, and older orders are filled in after real changes (`lib/blanxer/sync.ts`). Holds customer details: service role only |
 | `raw_meta_ad_insights` | Boost (Meta ad) and day | Meta's figures as returned, in the ad account's time zone and currency (`lib/meta/syncAds.ts`). The first sync reads from 2025, later ones re-read the last 28 days, which Meta can still revise |
-| `meta_ads_sync_state` | One row | The ad account's currency and time zone, how far figures are settled, and when they were last read |
+| `meta_ad_accounts` | Ad account | Its currency and time zone, how far figures are settled, and when they were last read. Instagram boosts and CoversBee Ads bill to different accounts, so there can be several |
 
 ## Clean views
 
@@ -44,7 +44,7 @@ Reading `daily_metrics`:
 - Days are Nepal dates (`Asia/Kathmandu`). The finance pages still group by UTC date, so a month's total can differ slightly at its edges.
 - `gross_profit` is revenue less product cost only. Expenses already include stock purchases, so don't subtract both.
 - Lines with no cost (including a cost of 0, which means nobody entered it) count as zero cost, so `gross_profit` is overstated on a day with `lines_without_cost` above 0.
-- Ad figures are in the ad account's currency (`ad_currency`), which may not be rupees, and on the ad account's days. Hand-entered ad expenses stay in `expenses`: don't add the two together.
+- Ad figures are in the ad accounts' currency (`ad_currency`, USD for CoversBee Ads). A value like `NPR,USD` means the day mixes currencies and `ad_spend` can't be used as it is. Days are each ad account's own days, which match Nepal days when its time zone is Asia/Kathmandu. Hand-entered ad expenses stay in `expenses`: don't add the two together.
 - `new_customers` counts a customer's first real order. Cancelled and returned orders don't make someone a customer.
 
 `raw_number(jsonb)` reads a Blanxer value as a number only when it is stored as one. `raw_decimal(jsonb)` also reads numeric strings, as Meta sends them.

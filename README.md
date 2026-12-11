@@ -30,7 +30,7 @@ Copy `.env.example` to `.env.local` and fill in:
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key. **Server-only.** |
 | `BLANXER_API_KEY` | Blanxer store API key (Blanxer dashboard → Settings → API), used by "Sync from Blanxer". Server-only. |
 | `META_ADS_TOKEN` | Meta system user token with `ads_read` only, from the CoversBee Ads business portfolio (Settings → Users → System users). Reads boosted-post results after each sync, at most every 6 hours. Optional: without it, ad figures are skipped. Server-only. |
-| `META_AD_ACCOUNT_ID` | The ad account to read, `1194456349534792`. |
+| `META_AD_ACCOUNT_ID` | The ad accounts to read, comma-separated: `1194456349534792` (CoversBee Ads) plus the account Instagram boosts are billed to. Each must be assigned to the system user with View performance. |
 | `META_API_VERSION` | Optional. Marketing API version, default `v25.0`. Set it when Meta retires that version. |
 | `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` | Zoho Mail OAuth credentials (see below). Server-only. |
 | `ZOHO_ACCOUNT_ID` | The Zoho Mail account ID for the sending mailbox. |

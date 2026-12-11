@@ -14,14 +14,18 @@ export type AdsSyncResult = {
   rows: number
   remainingMonths: number
   errors: string[]
-  currency: string | null
-  timezoneName: string | null
+  // One entry per ad account read on this run.
+  accounts: { adAccountId: string; currency: string | null; timezoneName: string | null }[]
 }
 
-type SyncState = {
-  ad_account_id: string | null
+type AccountState = {
   settled_through: string | null
   last_synced_at: string | null
+}
+
+// META_AD_ACCOUNT_ID holds one ad account id, or several separated by commas.
+export function parseAdAccountIds(value: string | undefined): string[] {
+  return [...new Set((value ?? '').split(',').map((id) => id.trim().replace(/^act_/, '')).filter(Boolean))]
 }
 
 export function addDays(day: string, days: number): string {
@@ -73,44 +77,65 @@ function toRawRows(adAccountId: string, rows: MetaInsightRow[], now: Date) {
     }))
 }
 
-// Saves Meta's daily figures per boost into raw_meta_ad_insights. The first
-// run reads the whole history, month by month; later runs read from where
-// figures were last settled. Stops at `deadline` or when Meta throttles, and
-// carries on from there next time. Never writes to Meta.
+// Saves Meta's daily figures per boost into raw_meta_ad_insights, for each
+// ad account in turn. The first run for an account reads its whole history,
+// month by month; later runs read from where figures were last settled.
+// Stops at `deadline` or when Meta throttles, and carries on from there next
+// time. Never writes to Meta.
 export async function syncMetaAds(
   supabase: SupabaseClient,
-  options: { token: string | undefined; adAccountId: string | undefined; now: Date; deadline?: number; force?: boolean }
+  options: { token: string | undefined; adAccountIds: string[]; now: Date; deadline?: number; force?: boolean }
 ): Promise<AdsSyncResult> {
+  const result: AdsSyncResult = { status: 'not_configured', rows: 0, remainingMonths: 0, errors: [], accounts: [] }
+  if (!options.token || options.adAccountIds.length === 0) return result
+
+  result.status = 'skipped'
+  for (const adAccountId of options.adAccountIds) {
+    const synced = await syncAccount(supabase, { ...options, token: options.token, adAccountId }, result)
+    if (synced) result.status = 'synced'
+  }
+  return result
+}
+
+// Returns false when the account's figures are recent enough to skip.
+async function syncAccount(
+  supabase: SupabaseClient,
+  options: { token: string; adAccountId: string; now: Date; deadline?: number; force?: boolean },
+  result: AdsSyncResult
+): Promise<boolean> {
   const { token, adAccountId, now } = options
-  const result: AdsSyncResult = { status: 'not_configured', rows: 0, remainingMonths: 0, errors: [], currency: null, timezoneName: null }
-  if (!token || !adAccountId) return result
 
   const { data: state, error: stateError } = await supabase
-    .from('meta_ads_sync_state')
-    .select('ad_account_id, settled_through, last_synced_at')
-    .eq('id', true)
-    .single<SyncState>()
+    .from('meta_ad_accounts')
+    .select('settled_through, last_synced_at')
+    .eq('ad_account_id', adAccountId)
+    .maybeSingle<AccountState>()
   if (stateError) throw new Error(`Failed to read the Meta sync state: ${stateError.message}`)
 
-  if (!options.force && state.last_synced_at && now.getTime() - new Date(state.last_synced_at).getTime() < STALE_AFTER_MS) {
-    return { ...result, status: 'skipped' }
+  if (!options.force && state?.last_synced_at && now.getTime() - new Date(state.last_synced_at).getTime() < STALE_AFTER_MS) {
+    return false
   }
 
-  const account = await getAdAccount(token, adAccountId)
-  result.currency = account.currency
-  result.timezoneName = account.timezoneName
+  let account
+  try {
+    account = await getAdAccount(token, adAccountId)
+  } catch (err) {
+    result.errors.push(`Ad account ${adAccountId}: ${(err as Error).message}`)
+    return true
+  }
+  result.accounts.push({ adAccountId, currency: account.currency, timezoneName: account.timezoneName })
 
   const today = todayIn(account.timezoneName, now)
   const refreshFrom = addDays(today, -(REFRESH_DAYS - 1))
   const historyStart = HISTORY_START > earliestMetaDay(today) ? HISTORY_START : earliestMetaDay(today)
-  // A different ad account starts again from the beginning.
-  const settled = state.ad_account_id === adAccountId ? state.settled_through : null
+  const settled = state?.settled_through ?? null
   const resumeFrom = settled ? addDays(settled, 1) : historyStart
   const since = resumeFrom < refreshFrom ? resumeFrom : refreshFrom
 
   const ranges = monthRanges(since < historyStart ? historyStart : since, today)
   let settledThrough = settled
   let done = 0
+  let failed = false
   for (const range of ranges) {
     if (options.deadline && Date.now() > options.deadline) break
     try {
@@ -131,26 +156,25 @@ export async function syncMetaAds(
         err instanceof MetaApiError && err.isRateLimit
           ? 'Meta is limiting requests for now. The rest is read on a later sync.'
           : (err as Error).message
-      result.errors.push(`${range.since} to ${range.until}: ${message}`)
+      result.errors.push(`Ad account ${adAccountId}, ${range.since} to ${range.until}: ${message}`)
+      failed = true
       // Later months would only fill in around a gap, so stop here.
       break
     }
   }
-  result.remainingMonths = ranges.length - done
+  result.remainingMonths += ranges.length - done
 
-  const finished = result.remainingMonths === 0 && result.errors.length === 0
-  const { error: saveError } = await supabase
-    .from('meta_ads_sync_state')
-    .update({
+  const finished = done === ranges.length && !failed
+  const { error: saveError } = await supabase.from('meta_ad_accounts').upsert(
+    {
       ad_account_id: adAccountId,
       currency: account.currency,
       timezone_name: account.timezoneName,
       settled_through: settledThrough,
       ...(finished ? { last_synced_at: now.toISOString() } : {}),
-    })
-    .eq('id', true)
+    },
+    { onConflict: 'ad_account_id' }
+  )
   if (saveError) result.errors.push(`Failed to record the Meta sync: ${saveError.message}`)
-
-  result.status = 'synced'
-  return result
+  return true
 }
