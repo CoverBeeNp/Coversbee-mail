@@ -13,16 +13,16 @@ export async function fetchAllRows<T>(
   supabase: SupabaseClient,
   table: string,
   columns: string,
-  orderColumn: string
+  orderColumn: string,
+  // A unique column to break ties in orderColumn. Pass null when orderColumn
+  // is already unique, as in views that have no `id`.
+  tiebreakColumn: string | null = 'id'
 ): Promise<T[]> {
   const rows: T[] = []
   for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from(table)
-      .select(columns)
-      .order(orderColumn, { ascending: true })
-      .order('id', { ascending: true })
-      .range(offset, offset + PAGE_SIZE - 1)
+    let query = supabase.from(table).select(columns).order(orderColumn, { ascending: true })
+    if (tiebreakColumn) query = query.order(tiebreakColumn, { ascending: true })
+    const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
 
     if (error) throw new Error(`Failed to load ${table}: ${error.message}`)
     const page = (data ?? []) as unknown as T[]

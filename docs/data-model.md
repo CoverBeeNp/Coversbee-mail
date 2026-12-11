@@ -10,7 +10,7 @@ Data moves through three layers, all inside the one Supabase Postgres database:
 | --- | --- | --- |
 | Raw | Each source's response, saved exactly as received | Sync code only |
 | Clean (`stg_*`) | Views that turn app tables and raw data into typed rows, one rule per meaning | Migrations |
-| Reports | Views shaped to answer a question, built on the clean views | Migrations (none yet) |
+| Reports | Views shaped to answer a question, built on the clean views | Migrations |
 
 A new figure usually needs only a view. When a source already sends a field, read it from the raw payload in a view rather than adding a column and syncing again.
 
@@ -26,8 +26,23 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 
 | View | One row per | Notes |
 | --- | --- | --- |
-| `stg_orders` | Order, Blanxer or manual | `is_revenue` (not Cancelled or Returned) and `net_revenue` (total less delivery charge), matching `lib/analytics/orderFilters.ts`. `has_raw` shows whether a full Blanxer copy exists |
-| `stg_order_items` | Order line | From `orders.parsed_items`, with `is_revenue` from its order |
+| `stg_orders` | Order, Blanxer or manual | `is_revenue` (not Cancelled or Returned) and `net_revenue` (total less delivery charge), matching `lib/analytics/orderFilters.ts`. `has_raw` shows whether a full Blanxer copy exists. `channel` is `staff` (Blanxer code 1, entered by staff), `website` (code 2) or `manual` (outside Blanxer). From Blanxer: `channel_code`, `site_origin`, `payment_method`, `payment_status`, `logistics_status`, `city`, `courier_fee`, `promo_total`, `discount_code`. `order_day` is the Nepal date. `customer_order_seq` is 1 for a customer's first real order |
+| `stg_order_items` | Order line | From `orders.parsed_items`, with `is_revenue` from its order. `cost_per_item`, `line_cost`, `sku`, `product_id`, `variant_id` and `returned_qty` come from the matching Blanxer line, paired by position and product name. Unpaired lines have no cost, and a cost of 0 counts as not entered |
+
+## Report views
+
+| View | One row per | Notes |
+| --- | --- | --- |
+| `daily_metrics` | Nepal day, from the first order or expense to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses. Download it as CSV from Finance, or at `/api/data/daily-metrics` |
+
+Reading `daily_metrics`:
+
+- Days are Nepal dates (`Asia/Kathmandu`). The finance pages still group by UTC date, so a month's total can differ slightly at its edges.
+- `gross_profit` is revenue less product cost only. Expenses already include stock purchases, so don't subtract both.
+- Lines with no cost (including a cost of 0, which means nobody entered it) count as zero cost, so `gross_profit` is overstated on a day with `lines_without_cost` above 0.
+- `new_customers` counts a customer's first real order. Cancelled and returned orders don't make someone a customer.
+
+`raw_number(jsonb)` reads a Blanxer value as a number only when it is stored as one.
 
 ## App tables
 
