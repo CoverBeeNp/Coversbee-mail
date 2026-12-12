@@ -31,6 +31,10 @@ export async function POST(request: NextRequest) {
   if (order.status === null) {
     return NextResponse.json({ ok: false, error: 'This order is not part of the email workflow' }, { status: 409 })
   }
+  // email_log needs a customer, and there is no one to email without one.
+  if (!order.customer_id) {
+    return NextResponse.json({ ok: false, error: 'This order has no customer to email' }, { status: 409 })
+  }
 
   const customer = (order as unknown as { customers: { name: string | null; email: string | null } | null }).customers
 

@@ -1,9 +1,10 @@
 import { isWithinRange } from '@/lib/analytics/dateRange'
 import type { DailyMetric } from '@/lib/metrics/dailyMetrics'
+import type { Database } from '@/lib/database.types'
 
 // Figures for the Ads & sales page. Ad spend stays in USD, as Meta reports it;
 // sales are in rupees. Inputs are rows of daily_metrics and stg_ad_results
-// (migration 0021), whose numbers can arrive as strings.
+// (migration 0021). Numbers are read defensively in case one arrives as a string.
 
 export type AdDay = {
   day: string
@@ -20,20 +21,21 @@ export type AdDay = {
   metaOrders: number
 }
 
-export type AdResultRow = {
-  day: string
-  ad_account_id: string
-  ad_id: string
-  ad_name: string | null
-  spend: number | string
-  impressions: number | string
-  clicks: number | string
-  link_clicks: number | string
-  conversations: number | string
-  deep_conversations: number | string
-  meta_orders: number | string
-  engagements: number | string
-}
+export type AdResultRow = Pick<
+  Database['public']['Views']['stg_ad_results']['Row'],
+  | 'day'
+  | 'ad_account_id'
+  | 'ad_id'
+  | 'ad_name'
+  | 'spend'
+  | 'impressions'
+  | 'clicks'
+  | 'link_clicks'
+  | 'conversations'
+  | 'deep_conversations'
+  | 'meta_orders'
+  | 'engagements'
+>
 
 const SUMMED = [
   'revenue',

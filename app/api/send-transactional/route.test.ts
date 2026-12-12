@@ -45,6 +45,13 @@ describe('POST /api/send-transactional', () => {
     expect(sendEmailMock).not.toHaveBeenCalled()
   })
 
+  it('refuses an order with no customer, since there is no one to email or log against', async () => {
+    order = { ...baseOrder, status: 'received', customer_id: null, customers: null }
+    const res = await POST(request())
+    expect(res.status).toBe(409)
+    expect(sendEmailMock).not.toHaveBeenCalled()
+  })
+
   it('sends for an order in the email workflow', async () => {
     order = { ...baseOrder, status: 'received' }
     const res = await POST(request())

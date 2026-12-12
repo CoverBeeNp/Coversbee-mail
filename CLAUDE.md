@@ -18,6 +18,7 @@ npm run dev              # http://localhost:3000
 
 npx vitest run                        # unit tests
 npx vitest run path/to/file.test.ts   # single test file
+npm run test:db                       # migration and view tests (supabase/tests): PGlite, or DB_TEST_URL
 npx tsc --noEmit                      # typecheck
 npm run lint                          # eslint
 npm run build                         # production build
@@ -25,11 +26,13 @@ npm run build                         # production build
 
 `npx supabase status` prints the local API URL/keys for `.env.local`.
 
+**CI** (`.github/workflows/ci.yml`) runs on every PR and push to master: unit tests, types, lint and build, then every migration on a real local Supabase Postgres (`supabase db start`) with `npm run test:db` against it. A new view or rule in a migration gets a test in `supabase/tests/`; locally those run on PGlite, which skips the pg_cron migrations 0003 to 0005.
+
 ## Architecture
 
 **Auth.** `proxy.ts` (Next.js middleware — note: `proxy`, not the usual `middleware` export name) gates only the paths in its `matcher` via Supabase cookie-based auth, redirecting unauthenticated requests to `/login`, so a new top-level section must be added there. `/login`, `/unsubscribe` and `/api/unsubscribe` stay public because customers reach them from email links, and `/forgot-password`, `/reset-password` and `/api/auth/{forgot,reset}-password` because people who can't log in use them (`lib/auth/passwordReset.ts`). API routes additionally call `requireStaff()` (`lib/auth/requireStaff.ts`) since middleware alone isn't defense in depth for route handlers. Supabase client construction is split three ways by context: `lib/supabase/client.ts` (browser), `lib/supabase/server.ts`'s `createServerClient()` (RLS-respecting, cookie-based, for Server Components/pages) vs `createServiceClient()` (service-role, bypasses RLS — use only where RLS genuinely can't apply). There's no public signup; staff accounts are created directly in the Supabase dashboard.
 
-**Blanxer is the source of truth for orders.** Orders arrive only through sync (`lib/blanxer/sync.ts`, called by `app/api/blanxer/sync-orders`, polling `GET /order/:store_id` since Blanxer has no webhooks — note the Cloudflare bot-check headers required on every call). Every sync lists the full history, which takes seconds, and fetches details only where `updated_at` differs from `orders.blanxer_updated_at`. Sync runs from the sidebar button and automatically every 15 minutes while the app is open. It never deletes anything and never sends email. Saving goes through `lib/orders/saveOrder.ts`, which matches customers by Blanxer id, then phone, then email, fills only empty fields, and never writes `subscribed_to_marketing`.
+**Blanxer is the source of truth for orders.** Orders arrive only through sync (`lib/blanxer/sync.ts`, called by `app/api/blanxer/sync-orders`, polling `GET /order/:store_id` since Blanxer has no webhooks — note the Cloudflare bot-check headers required on every call). Every sync lists the full history, which takes seconds, and fetches details only where `updated_at` differs from `orders.blanxer_updated_at`. Sync runs from the sidebar button, every 15 minutes while the app is open, and every 30 minutes from GitHub Actions (`.github/workflows/sync.yml`) through `app/api/cron/blanxer` and `app/api/cron/meta`, which accept only `Authorization: Bearer <CRON_SECRET>` (`lib/auth/cronSecret.ts`) and are listed in `PUBLIC_PATHS` so the login check lets them through. It never deletes anything and never sends email. Saving goes through `lib/orders/saveOrder.ts`, which matches customers by Blanxer id, then phone, then email, fills only empty fields, and never writes `subscribed_to_marketing`.
 
 **Orders have two statuses.** `orders.blanxer_status` is Blanxer's wording and drives revenue through `lib/analytics/orderFilters.ts`. `orders.status` is the app's workflow status, derived from Blanxer by `lib/orders/workflowStatus.ts`: Delivered and Cancelled always apply, and in-between statuses only move forward, so a status email sent ahead of Blanxer isn't undone. A status change from sync doesn't mean an email went out; `email_log` records that. A null `status` means not in the workflow (historical orders and sales outside Blanxer): these stay out of the order list and Today counts, `send-transactional` refuses them, and migration 0011 hides them from browser clients.
 
@@ -43,12 +46,13 @@ npm run build                         # production build
 
 **Email log.** Every send attempt is recorded in `email_log`, and failed status emails can be retried from `app/api/email-log/retry/route.ts`. Rows with type `marketing` are history from the removed campaigns feature and can't be retried.
 
-**Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code.
+**Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code. Merging to master applies new migrations to the live database (`.github/workflows/migrate.yml`, `supabase db push`), and a PR adding one shows a dry run first. Number a new migration after the latest one (a lower number is refused), and keep it additive: it can run before Vercel finishes deploying, so the running app must still work on the new schema. Don't paste migrations into the SQL editor any more.
 
 **Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column. Pages read totals from the report views rather than adding up every order: Today's month figures (`loadMonthToDate`) and the Data page's revenue, expenses, profit and units by month (`monthlyFromDaily`) come from `daily_metrics`, so months are Nepal months. Monthly statements still use `lib/analytics/monthly.ts`, because stored statements are frozen and new ones must be worked out the same way.
 
 ## Conventions
 
 - Path alias `@/*` maps to the repo root (see `tsconfig.json`).
+- `lib/database.types.ts` is generated from the migrations (`npm run db:types` with a local Supabase running, or the `database-types` artifact of a CI run) and passed to every Supabase client. CI fails when a migration changes without it being regenerated. Don't edit it by hand.
 - Tests are colocated as `*.test.ts` next to the module they cover (Vitest, node environment).
 - User-supplied content (customer names/addresses from Blanxer, parsed order fields) is HTML-escaped before interpolation into email templates (`lib/zoho/templates.ts`'s `escapeHtml`).

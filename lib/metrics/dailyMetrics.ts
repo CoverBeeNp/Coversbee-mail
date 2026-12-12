@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { toCsv } from '@/lib/csv'
 import type { MonthlySummary } from '@/lib/analytics/monthly'
+import type { Database } from '@/lib/database.types'
+
+type DailyMetricsRow = Database['public']['Views']['daily_metrics']['Row']
 
 // The daily_metrics view (migrations 0017, 0019 to 0021), one row per Nepal day. Column
 // meanings are in docs/data-model.md.
@@ -30,10 +33,10 @@ export const DAILY_METRIC_COLUMNS = [
   'staff_revenue',
   'ad_conversations',
   'ad_meta_orders',
-] as const
+] as const satisfies readonly (keyof DailyMetricsRow)[]
 
 export type DailyMetricColumn = (typeof DAILY_METRIC_COLUMNS)[number]
-export type DailyMetric = Record<DailyMetricColumn, string | number | null>
+export type DailyMetric = Pick<DailyMetricsRow, DailyMetricColumn>
 
 export async function loadDailyMetrics(supabase: SupabaseClient): Promise<DailyMetric[]> {
   return fetchAllRows<DailyMetric>(supabase, 'daily_metrics', DAILY_METRIC_COLUMNS.join(', '), 'day', null)

@@ -29,9 +29,14 @@ export async function POST(request: NextRequest) {
     .eq('id', logRow.order_id)
     .single()
   if (!order) return NextResponse.json({ ok: false, error: 'Order not found' }, { status: 404 })
+  // email_log needs a customer, and there is no one to email without one.
+  if (!order.customer_id) {
+    return NextResponse.json({ ok: false, error: 'This order has no customer to email' }, { status: 409 })
+  }
+  const template = logRow.template_used as OrderStatus
 
   const customer = (order as unknown as { customers: { name: string | null; email: string | null } | null }).customers
-  const { subject, html } = renderTransactionalEmail(logRow.template_used as OrderStatus, {
+  const { subject, html } = renderTransactionalEmail(template, {
     blanxerOrderNumber: order.blanxer_order_number,
     items: (order.parsed_items ?? []) as never,
     total: order.total,
@@ -44,7 +49,7 @@ export async function POST(request: NextRequest) {
   try {
     if (!customer?.email) throw new Error('Customer has no email on file')
     const result = await sendEmail(supabase, { to: customer.email, subject, htmlBody: html })
-    await supabase.from('orders').update({ status: logRow.template_used, status_updated_at: new Date().toISOString() }).eq('id', order.id)
+    await supabase.from('orders').update({ status: template, status_updated_at: new Date().toISOString() }).eq('id', order.id)
     await supabase.from('email_log').insert({
       order_id: order.id, customer_id: order.customer_id, type: 'transactional',
       template_used: logRow.template_used, status: 'sent', zoho_message_id: result.messageId,

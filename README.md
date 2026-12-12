@@ -32,6 +32,7 @@ Copy `.env.example` to `.env.local` and fill in:
 | `META_ADS_TOKEN` | Meta system user token with `ads_read` only, from the CoversBee Ads business portfolio (Settings → Users → System users). Reads boosted-post results after each sync, at most every 6 hours. Optional: without it, ad figures are skipped. Server-only. |
 | `META_AD_ACCOUNT_ID` | The ad accounts to read, comma-separated: `1194456349534792` (CoversBee Ads) plus the account Instagram boosts are billed to. Each must be assigned to the system user with View performance. |
 | `META_API_VERSION` | Optional. Marketing API version, default `v25.0`. Set it when Meta retires that version. |
+| `CRON_SECRET` | A long random string. The scheduled sync (`.github/workflows/sync.yml`) sends it to `/api/cron/blanxer` and `/api/cron/meta`. Set the same value as the GitHub repository secret `CRON_SECRET`, and set the repository variable `APP_URL` to the app's address. Server-only. |
 | `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` | Zoho Mail OAuth credentials (see below). Server-only. |
 | `ZOHO_ACCOUNT_ID` | The Zoho Mail account ID for the sending mailbox. |
 | `ZOHO_FROM_ADDRESS` | Sending address, e.g. `info@coversbee.com.np`. |
@@ -87,7 +88,10 @@ npm run dev              # http://localhost:3000
 
 ```bash
 npx vitest run      # unit tests
+npm run test:db      # migration and view tests (PGlite in memory, or DB_TEST_URL)
 npx tsc --noEmit     # typecheck
 npm run lint         # eslint
 npm run build        # production build
 ```
+
+GitHub Actions runs all of these on every pull request and push to `master` (`.github/workflows/ci.yml`), with the database tests on a real local Supabase Postgres.
