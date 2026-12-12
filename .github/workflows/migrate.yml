@@ -39,7 +39,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned: "latest" asks GitHub's API and can hit its rate limit, and a new
+          # release could change the generated types. Update on purpose.
+          version: 3.6.0
 
       - name: Check the database connection is configured
         run: |

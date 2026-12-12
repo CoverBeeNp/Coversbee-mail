@@ -50,7 +50,9 @@ jobs:
           cache: npm
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned: "latest" asks GitHub's API and can hit its rate limit, and a new
+          # release could change the generated types. Update on purpose.
+          version: 3.6.0
       - run: npm ci
       # Starts Postgres only and applies every migration in supabase/migrations.
       - run: supabase db start
