@@ -6,7 +6,7 @@
 const DEFAULT_VERSION = 'v25.0'
 
 // Fields read for each ad and day. Meta returns amounts and counts as strings.
-export const INSIGHT_FIELDS = [
+const INSIGHT_FIELDS = [
   'campaign_id',
   'campaign_name',
   'adset_id',
