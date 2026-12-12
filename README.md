@@ -87,7 +87,10 @@ npm run dev              # http://localhost:3000
 
 ```bash
 npx vitest run      # unit tests
+npm run test:db      # migration and view tests (PGlite in memory, or DB_TEST_URL)
 npx tsc --noEmit     # typecheck
 npm run lint         # eslint
 npm run build        # production build
 ```
+
+GitHub Actions runs all of these on every pull request and push to `master` (`.github/workflows/ci.yml`), with the database tests on a real local Supabase Postgres.
