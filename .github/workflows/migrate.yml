@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           versions=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1 | awk '$1 <= "0021"')
           echo "Marking as applied: $(echo $versions)"
-          supabase migration repair --db-url "$SUPABASE_DB_URL" --status applied $versions
+          supabase migration repair --db-url "$SUPABASE_DB_URL" --status applied --yes $versions
 
       # db push on an empty history would run every migration from 0001 again.
       - name: Refuse to run before the baseline
@@ -82,7 +82,7 @@ jobs:
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.baseline)
         run: |
           set -euo pipefail
-          # Answers the CLI's "push these migrations?" prompt.
-          out=$(printf 'y\n' | supabase db push --db-url "$SUPABASE_DB_URL" 2>&1)
+          # --yes: the CLI refuses hosted changes without it when not run in a terminal.
+          out=$(supabase db push --db-url "$SUPABASE_DB_URL" --yes 2>&1)
           echo "$out"
           { echo '### Migrations applied'; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
