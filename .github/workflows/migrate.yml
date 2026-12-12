@@ -1,0 +1,86 @@
+# Applies new database migrations to the live Supabase project.
+#   Pull requests that add migrations: a dry run lists what merging would apply.
+#   Push to master: applies them, before or while Vercel deploys the app, so
+#   keep migrations additive (the old app must still work on the new schema).
+#   Run by hand with "baseline": one time only, records that the migrations
+#   already run by hand in the SQL editor (0001 to 0021) are applied.
+#
+# Needs repository secret SUPABASE_DB_URL: the Session pooler connection
+# string from Supabase (Connect → Session pooler), with the password filled in.
+name: Migrations
+
+on:
+  pull_request:
+    paths: ['supabase/migrations/**']
+  push:
+    branches: [master]
+    paths: ['supabase/migrations/**']
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: 'One time only: mark migrations 0001 to 0021 as already applied'
+        type: boolean
+        default: false
+
+concurrency:
+  group: migrations
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Check the database connection is configured
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Repository secret SUPABASE_DB_URL is not set."
+            exit 1
+          fi
+
+      - name: Baseline (one time)
+        if: github.event_name == 'workflow_dispatch' && inputs.baseline
+        run: |
+          set -euo pipefail
+          versions=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1 | awk '$1 <= "0021"')
+          echo "Marking as applied: $(echo $versions)"
+          supabase migration repair --db-url "$SUPABASE_DB_URL" --status applied $versions
+
+      # db push on an empty history would run every migration from 0001 again.
+      - name: Refuse to run before the baseline
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.baseline) }}
+        run: |
+          set -euo pipefail
+          recorded=$(psql "$SUPABASE_DB_URL" -tAc \
+            "select count(*) from supabase_migrations.schema_migrations where version = '0021'" 2>/dev/null || echo 0)
+          if [ "$recorded" != "1" ]; then
+            echo "::error::The migration history has no baseline yet. Run this workflow by hand with 'baseline' ticked first."
+            exit 1
+          fi
+
+      - name: Preview pending migrations
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          out=$(supabase db push --db-url "$SUPABASE_DB_URL" --dry-run 2>&1)
+          echo "$out"
+          { echo '### Migrations this PR would apply on merge'; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply pending migrations
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.baseline)
+        run: |
+          set -euo pipefail
+          # Answers the CLI's "push these migrations?" prompt.
+          out=$(printf 'y\n' | supabase db push --db-url "$SUPABASE_DB_URL" 2>&1)
+          echo "$out"
+          { echo '### Migrations applied'; echo '```'; echo "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -43,7 +43,7 @@ npm run build                         # production build
 
 **Email log.** Every send attempt is recorded in `email_log`, and failed status emails can be retried from `app/api/email-log/retry/route.ts`. Rows with type `marketing` are history from the removed campaigns feature and can't be retried.
 
-**Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code.
+**Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code. Merging to master applies new migrations to the live database (`.github/workflows/migrate.yml`, `supabase db push`), and a PR adding one shows a dry run first. Number a new migration after the latest one (a lower number is refused), and keep it additive: it can run before Vercel finishes deploying, so the running app must still work on the new schema. Don't paste migrations into the SQL editor any more.
 
 **Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column.
 
