@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { toCsv } from '@/lib/csv'
+import type { MonthlySummary } from '@/lib/analytics/monthly'
 
 // The daily_metrics view (migrations 0017, 0019 to 0021), one row per Nepal day. Column
 // meanings are in docs/data-model.md.
@@ -43,4 +44,46 @@ export function dailyMetricsCsv(rows: DailyMetric[]): string {
     [...DAILY_METRIC_COLUMNS],
     rows.map((row) => DAILY_METRIC_COLUMNS.map((column) => row[column] ?? ''))
   )
+}
+
+// Monthly totals worked out from daily_metrics, in the shape the Data page's
+// charts use. A month counts once it has an order or an expense, as before.
+// Months are Nepal months, since daily_metrics days are Nepal days.
+export type MonthFromDaily = MonthlySummary
+
+type DayForMonth = Pick<DailyMetric, 'day' | 'orders' | 'cancelled_orders' | 'returned_orders' | 'revenue' | 'expenses' | 'units'>
+
+export function monthlyFromDaily(rows: DayForMonth[]): MonthFromDaily[] {
+  const byMonth = new Map<string, MonthFromDaily>()
+  for (const row of rows) {
+    const hasOrders = Number(row.orders ?? 0) + Number(row.cancelled_orders ?? 0) + Number(row.returned_orders ?? 0) > 0
+    const expenses = Number(row.expenses ?? 0)
+    if (!hasOrders && expenses === 0) continue
+    const key = String(row.day).slice(0, 7)
+    const month = byMonth.get(key) ?? { month: key, revenue: 0, expenses: 0, profit: 0, unitsSold: 0 }
+    month.revenue += Number(row.revenue ?? 0)
+    month.expenses += expenses
+    month.unitsSold += Number(row.units ?? 0)
+    month.profit = month.revenue - month.expenses
+    byMonth.set(key, month)
+  }
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
+}
+
+// The first day of the current month in Nepal, as YYYY-MM-DD.
+export function nepalMonthStart(now: Date): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return `${today.slice(0, 7)}-01`
+}
+
+// Revenue, expenses and profit for the current Nepal month, read from
+// daily_metrics rather than from every order.
+export async function loadMonthToDate(supabase: SupabaseClient, now: Date): Promise<MonthFromDaily> {
+  const start = nepalMonthStart(now)
+  const { data, error } = await supabase
+    .from('daily_metrics')
+    .select('day, orders, cancelled_orders, returned_orders, revenue, expenses, units')
+    .gte('day', start)
+  if (error) throw new Error(`Failed to load daily_metrics: ${error.message}`)
+  return monthlyFromDaily((data ?? []) as DayForMonth[])[0] ?? { month: start.slice(0, 7), revenue: 0, expenses: 0, profit: 0, unitsSold: 0 }
 }

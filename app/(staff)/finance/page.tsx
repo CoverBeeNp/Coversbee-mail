@@ -3,7 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
-import { monthlySummary } from '@/lib/analytics/monthly'
+import { loadDailyMetrics, monthlyFromDaily } from '@/lib/metrics/dailyMetrics'
 import { productPerformance, type ProductPerformance } from '@/lib/analytics/products'
 import { deviceModelPerformance, extractModel } from '@/lib/analytics/deviceModels'
 import { colorPerformance, type ColorPerformance } from '@/lib/analytics/colorPerformance'
@@ -49,36 +49,31 @@ export default async function DashboardPage({
   await requireUser()
   const { from, to } = await searchParams
   const supabase = createServiceClient()
-  const bankBalance = await getBankBalance()
-
-  const allOrders = await fetchAllRows<OrderRow>(
-    supabase,
-    'orders',
-    'id, blanxer_order_number, customer_id, delivered_at, total, delivery_charge, status:blanxer_status, created_at, parsed_items',
-    'created_at'
-  )
-  const allExpenses = await fetchAllRows<ExpenseRow>(
-    supabase,
-    'expenses',
-    'id, amount, expense_date, category:expense_categories(name)',
-    'expense_date'
-  )
+  // Loaded together rather than one after another.
+  const [bankBalance, allOrders, allExpenses, dailyRows] = await Promise.all([
+    getBankBalance(),
+    fetchAllRows<OrderRow>(
+      supabase,
+      'orders',
+      'id, blanxer_order_number, customer_id, delivered_at, total, delivery_charge, status:blanxer_status, created_at, parsed_items',
+      'created_at'
+    ),
+    fetchAllRows<ExpenseRow>(
+      supabase,
+      'expenses',
+      'id, amount, expense_date, category:expense_categories(name)',
+      'expense_date'
+    ),
+    loadDailyMetrics(supabase),
+  ])
 
   const safeOrders = allOrders.filter((o) => isWithinRange(o.created_at, from, to))
   const safeExpenses = allExpenses.filter((e) => isWithinRange(e.expense_date, from, to))
 
-  const monthly = monthlySummary(
-    // Delivery charge is money collected on the customer's behalf for the
-    // courier, not revenue this store earned — Blanxer's own dashboard
-    // excludes it, so revenue here is order total net of that charge.
-    safeOrders.map((o) => ({
-      total: (o.total ?? 0) - (o.delivery_charge ?? 0),
-      status: o.status,
-      createdAt: o.created_at,
-      parsedItems: o.parsed_items ?? [],
-    })),
-    safeExpenses.map((e) => ({ amount: e.amount, expenseDate: e.expense_date }))
-  )
+  // Revenue, expenses, profit and units by Nepal month, from daily_metrics:
+  // revenue there is order total net of the delivery charge, which is money
+  // collected for the courier (Blanxer's own dashboard leaves it out too).
+  const monthly = monthlyFromDaily(dailyRows.filter((row) => isWithinRange(String(row.day), from, to)))
   const products = productPerformance(
     safeOrders.map((o) => ({ status: o.status, parsedItems: o.parsed_items ?? [] }))
   )

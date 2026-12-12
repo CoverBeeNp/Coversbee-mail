@@ -45,7 +45,7 @@ npm run build                         # production build
 
 **Schema.** Supabase migrations in `supabase/migrations/` are the source of truth for tables/enums/RLS policies — read the latest relevant migration rather than inferring schema from query call sites alone, since RLS policies and grants live there too, not in application code.
 
-**Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column.
+**Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column. Pages read totals from the report views rather than adding up every order: Today's month figures (`loadMonthToDate`) and the Data page's revenue, expenses, profit and units by month (`monthlyFromDaily`) come from `daily_metrics`, so months are Nepal months. Monthly statements still use `lib/analytics/monthly.ts`, because stored statements are frozen and new ones must be worked out the same way.
 
 ## Conventions
 
