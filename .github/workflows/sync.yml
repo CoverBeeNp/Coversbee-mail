@@ -1,0 +1,47 @@
+# Syncs Blanxer orders and Meta ad figures every 30 minutes, so the data stays
+# fresh with nobody in the app. Calls the app's /api/cron routes with the
+# shared secret. GitHub may start a scheduled run a few minutes late, and
+# pauses schedules in repositories with no commits for 60 days.
+#
+# Needs: repository secret CRON_SECRET (same value as in Vercel) and
+# repository variable APP_URL, e.g. https://coversbee-mail.vercel.app
+name: Scheduled sync
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: scheduled-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sync Blanxer orders
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/blanxer")
+          echo "$body" | jq '{ok, imported, updated, remaining, rawRemaining, errors: (.errors | length)}'
+          echo "$body" | jq -e '.ok == true' > /dev/null
+
+      - name: Sync Meta ad figures
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/meta")
+          echo "$body" | jq '{ok, status, rows, remainingMonths, errors: (.errors | length)}'
+          echo "$body" | jq -e '.ok == true' > /dev/null
