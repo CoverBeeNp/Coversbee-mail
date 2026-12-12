@@ -151,7 +151,7 @@ export function buckets(days: AdDay[], unit: TrendUnit): Bucket[] {
 
 // Single days are noisy, and one ad account counts its days in Chicago time,
 // so anything longer than about six weeks is shown by week.
-export const DAILY_TREND_MAX_DAYS = 45
+const DAILY_TREND_MAX_DAYS = 45
 
 export function trendUnit(days: AdDay[]): TrendUnit {
   return days.length <= DAILY_TREND_MAX_DAYS ? 'day' : 'week'
