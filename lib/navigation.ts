@@ -19,6 +19,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Finance',
     links: [
       { href: '/finance', label: 'Data' },
+      { href: '/finance/ads', label: 'Ads & sales' },
       { href: '/finance/expenses', label: 'Expenses' },
       { href: '/finance/expenses/categories', label: 'Categories' },
       { href: '/finance/statements', label: 'Statements' },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatAmount, formatPercent, formatDate, formatDays } from './format'
+import { formatAmount, formatPercent, formatDate, formatDays, formatUsd, formatCount } from './format'
 
 describe('formatAmount', () => {
   it('formats a whole number with exactly one decimal place', () => {
@@ -36,5 +36,19 @@ describe('formatDays', () => {
   it('shows one decimal, and a dash when nothing has been measured', () => {
     expect(formatDays(1.87)).toBe('1.9 days')
     expect(formatDays(null)).toBe('—')
+  })
+})
+
+describe('formatUsd', () => {
+  it('shows dollars with two decimal places', () => {
+    expect(formatUsd(814.06)).toBe('$814.06')
+    expect(formatUsd(0.1)).toBe('$0.10')
+    expect(formatUsd(1234.5)).toBe('$1,234.50')
+  })
+})
+
+describe('formatCount', () => {
+  it('rounds to a whole number with separators', () => {
+    expect(formatCount(3462571.4)).toBe('3,462,571')
   })
 })

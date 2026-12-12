@@ -6,6 +6,8 @@ export const CHART = {
   revenue: '#e29a1e',
   expenses: '#9a4f2e',
   profit: '#0d9488',
+  // Ad spend, added 2026-12-11. Passes the same checks next to the three above.
+  ads: '#3b5bdb',
   grid: '#e7e4dc',
   axis: '#746f63',
   surface: '#ffffff',

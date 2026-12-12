@@ -31,20 +31,21 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | `stg_orders` | Order, Blanxer or manual | `is_revenue` (not Cancelled or Returned) and `net_revenue` (total less delivery charge), matching `lib/analytics/orderFilters.ts`. `has_raw` shows whether a full Blanxer copy exists. `channel` is `staff` (Blanxer code 1, entered by staff), `website` (code 2) or `manual` (outside Blanxer). From Blanxer: `channel_code`, `site_origin`, `payment_method`, `payment_status`, `logistics_status`, `city`, `courier_fee`, `promo_total`, `discount_code`. `order_day` is the Nepal date. `customer_order_seq` is 1 for a customer's first real order |
 | `stg_ad_spend` | Boost and day | Spend, impressions, reach, clicks and link clicks as numbers, with the campaign and ad names and the account's `currency`. Reach can't be added up across boosts or days |
 | `stg_ad_actions` | Boost, day and action type | Meta's action counts (post engagement, messages started...) under Meta's own `action_type` names |
+| `stg_ad_results` | Boost and day | `stg_ad_spend` plus the results that matter for boosts: `conversations` (messages started, 7-day attribution), `deep_conversations` (customer sent 3+ messages), `meta_orders` (Meta's `omni_purchase` estimate, not matched to Blanxer) and `engagements`. Read by the Ads & sales page |
 | `stg_order_items` | Order line | From `orders.parsed_items`, with `is_revenue` from its order. `cost_per_item`, `line_cost`, `sku`, `product_id`, `variant_id` and `returned_qty` come from the matching Blanxer line, paired by position and product name. Unpaired lines have no cost, and a cost of 0 counts as not entered |
 
 ## Report views
 
 | View | One row per | Notes |
 | --- | --- | --- |
-| `daily_metrics` | Nepal day, from the first order, expense or ad day to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses, and ad spend, impressions, clicks and link clicks in `ad_currency`. Download it as CSV from Finance, or at `/api/data/daily-metrics` |
+| `daily_metrics` | Nepal day, from the first order, expense or ad day to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses, ad spend, impressions, clicks and link clicks in `ad_currency`, website and staff-entered orders and revenue (`website_orders`, `website_revenue`, `staff_orders`, `staff_revenue`, from Blanxer's channel; manual orders are in neither), and ad conversations and Meta-counted orders (`ad_conversations`, `ad_meta_orders`). Download it as CSV from Finance, or at `/api/data/daily-metrics` |
 
 Reading `daily_metrics`:
 
 - Days are Nepal dates (`Asia/Kathmandu`). The finance pages still group by UTC date, so a month's total can differ slightly at its edges.
 - `gross_profit` is revenue less product cost only. Expenses already include stock purchases, so don't subtract both.
 - Lines with no cost (including a cost of 0, which means nobody entered it) count as zero cost, so `gross_profit` is overstated on a day with `lines_without_cost` above 0.
-- Ad figures are in the ad accounts' currency (`ad_currency`, USD for CoversBee Ads). A value like `NPR,USD` means the day mixes currencies and `ad_spend` can't be used as it is. Days are each ad account's own days, which match Nepal days when its time zone is Asia/Kathmandu. Hand-entered ad expenses stay in `expenses`: don't add the two together.
+- Ad figures are in the ad accounts' currency (`ad_currency`, USD for both accounts), and stay in USD. A value like `NPR,USD` means the day mixes currencies and `ad_spend` can't be used as it is. Days are each ad account's own days: CoversBee Ads uses Asia/Kathmandu, but the Instagram boost account (`502411478635503`) uses America/Chicago, so compare ads with orders by week or month. Hand-entered ad expenses stay in `expenses`: don't add the two together.
 - `new_customers` counts a customer's first real order. Cancelled and returned orders don't make someone a customer.
 
 `raw_number(jsonb)` reads a Blanxer value as a number only when it is stored as one. `raw_decimal(jsonb)` also reads numeric strings, as Meta sends them.
