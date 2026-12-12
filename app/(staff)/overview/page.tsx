@@ -2,10 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { loadMonthToDate } from '@/lib/metrics/dailyMetrics'
+import { loadLateOrderCandidates } from '@/lib/overview/lateOrderCandidates'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
 import { listStatements } from '@/lib/statements/statements'
-import { monthlySummary } from '@/lib/analytics/monthly'
 import { formatAmount, formatDate } from '@/lib/format'
 import { buildTodos, type TodoGroup } from '@/lib/overview/todos'
 import { isSyncStale } from '@/lib/overview/syncHealth'
@@ -32,19 +32,7 @@ type OpenOrder = {
   customers: { name: string | null } | null
 }
 
-type OrderRow = {
-  id: string
-  blanxer_order_number: string | null
-  customer_id: string | null
-  workflow_status: OrderStatus | null
-  delivered_at: string | null
-  total: number | null
-  delivery_charge: number | null
-  status: string
-  created_at: string
-}
 type LateCustomer = { id: string; name: string | null; phone: string | null }
-type ExpenseRow = { amount: number; expense_date: string }
 
 // Pulled out of the page component so the "impure function during render"
 // lint rule (aimed at client component re-renders) doesn't apply here —
@@ -88,14 +76,10 @@ export default async function TodayPage() {
   const statusCounts: Record<OrderStatus, number> = { received: 0, dispatched: 0, out_for_delivery: 0, delivered: 0, cancelled: 0 }
   for (const order of trackedOrders ?? []) statusCounts[order.status as OrderStatus]++
 
-  const [orders, expenses, statements, bankBalance, unsentEmails] = await Promise.all([
-    fetchAllRows<OrderRow>(
-      service,
-      'orders',
-      'id, blanxer_order_number, customer_id, workflow_status:status, delivered_at, total, delivery_charge, status:blanxer_status, created_at',
-      'created_at'
-    ),
-    fetchAllRows<ExpenseRow>(service, 'expenses', 'id, amount, expense_date', 'expense_date'),
+  // Only open, older orders and this month's daily totals, not every order.
+  const [orders, thisMonth, statements, bankBalance, unsentEmails] = await Promise.all([
+    loadLateOrderCandidates(service, now),
+    loadMonthToDate(service, now),
     listStatements(),
     getBankBalance(),
     loadOrdersMissingEmail(supabase, now),
@@ -113,12 +97,8 @@ export default async function TodayPage() {
     : { data: [] as LateCustomer[] }
   const customerById = new Map(((lateCustomers ?? []) as LateCustomer[]).map((c) => [c.id, c]))
 
-  // Revenue excludes the delivery charge, as on the finance dashboard.
-  const monthly = monthlySummary(
-    orders.map((o) => ({ total: (o.total ?? 0) - (o.delivery_charge ?? 0), status: o.status, createdAt: o.created_at })),
-    expenses.map((e) => ({ amount: e.amount, expenseDate: e.expense_date }))
-  )
-  const thisMonth = monthly.find((m) => m.month === now.toISOString().slice(0, 7))
+  // Revenue excludes the delivery charge, as on the finance dashboard. The
+  // month is the Nepal calendar month (daily_metrics).
 
   const todos = buildTodos({
     received: statusCounts.received,
@@ -131,7 +111,7 @@ export default async function TodayPage() {
     now,
   })
 
-  const profit = thisMonth?.profit ?? 0
+  const profit = thisMonth.profit
   const openCount = OPEN_STATUSES.reduce((sum, status) => sum + statusCounts[status], 0)
   const syncStale = isSyncStale(syncState?.last_synced_at, now)
 
@@ -150,8 +130,8 @@ export default async function TodayPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Revenue this month" value={formatAmount(thisMonth?.revenue ?? 0)} />
-        <StatTile label="Expenses this month" value={formatAmount(thisMonth?.expenses ?? 0)} />
+        <StatTile label="Revenue this month" value={formatAmount(thisMonth.revenue)} />
+        <StatTile label="Expenses this month" value={formatAmount(thisMonth.expenses)} />
         <StatTile label="Profit this month" value={formatAmount(profit)} tone={signedTone(profit)} />
         <StatTile label="Bank balance" value={formatAmount(bankBalance)} />
       </div>
