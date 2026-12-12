@@ -57,3 +57,18 @@ jobs:
       - run: npm run test:db
         env:
           DB_TEST_URL: postgresql://postgres:postgres@localhost:54322/postgres
+      # lib/database.types.ts must match the migrations. If this fails, run
+      # `npm run db:types` with a local Supabase running, or take the file from
+      # this run's "database-types" artifact, and commit it.
+      - run: supabase gen types typescript --local > "$RUNNER_TEMP/database.types.ts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: database-types
+          path: ${{ runner.temp }}/database.types.ts
+      - name: Check lib/database.types.ts is up to date
+        run: |
+          if ! diff -u lib/database.types.ts "$RUNNER_TEMP/database.types.ts"; then
+            echo "::error file=lib/database.types.ts::Out of date with the migrations. Regenerate it (npm run db:types) or use this run's database-types artifact."
+            exit 1
+          fi

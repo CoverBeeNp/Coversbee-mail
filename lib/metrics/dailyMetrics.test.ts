@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { DAILY_METRIC_COLUMNS, dailyMetricsCsv, type DailyMetric } from './dailyMetrics'
 
 function row(overrides: Partial<DailyMetric>): DailyMetric {
-  const base = Object.fromEntries(DAILY_METRIC_COLUMNS.map((c) => [c, 0])) as DailyMetric
+  const base = Object.fromEntries(DAILY_METRIC_COLUMNS.map((c) => [c, 0])) as unknown as DailyMetric
   return { ...base, ...overrides }
 }
 
 describe('dailyMetricsCsv', () => {
   it('writes a header and one line per day, in column order', () => {
-    const csv = dailyMetricsCsv([row({ day: '2026-12-01', orders: 3, revenue: '4500' })])
+    const csv = dailyMetricsCsv([row({ day: '2026-12-01', orders: 3, revenue: 4500 })])
     const [header, line] = csv.split('\r\n')
     expect(header).toBe(DAILY_METRIC_COLUMNS.join(','))
     expect(line.split(',').slice(0, 5)).toEqual(['2026-12-01', '3', '0', '0', '4500'])

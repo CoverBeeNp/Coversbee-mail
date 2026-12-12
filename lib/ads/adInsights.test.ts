@@ -162,25 +162,25 @@ describe('boostSummaries', () => {
       ad_account_id: '502',
       ad_id: 'a1',
       ad_name: 'Instagram post: Driven by Porsche',
-      spend: '0',
-      impressions: '0',
-      clicks: '0',
-      link_clicks: '0',
-      conversations: '0',
-      deep_conversations: '0',
-      meta_orders: '0',
-      engagements: '0',
+      spend: 0,
+      impressions: 0,
+      clicks: 0,
+      link_clicks: 0,
+      conversations: 0,
+      deep_conversations: 0,
+      meta_orders: 0,
+      engagements: 0,
       ...values,
     }
   }
 
   it('adds up each boost across its days, biggest spend first', () => {
     const boosts = boostSummaries([
-      row({ day: '2026-12-02', spend: '2', impressions: '1000', clicks: '30', conversations: '5', meta_orders: '1' }),
-      row({ day: '2026-12-01', spend: '3', impressions: '1000', clicks: '10', conversations: '5' }),
+      row({ day: '2026-12-02', spend: 2, impressions: 1000, clicks: 30, conversations: 5, meta_orders: 1 }),
+      row({ day: '2026-12-01', spend: 3, impressions: 1000, clicks: 10, conversations: 5 }),
       // Results can arrive after the money is spent.
-      row({ day: '2026-12-04', conversations: '2' }),
-      row({ ad_id: 'b2', ad_name: null, spend: '1.5' }),
+      row({ day: '2026-12-04', conversations: 2 }),
+      row({ ad_id: 'b2', ad_name: null, spend: 1.5 }),
     ])
     expect(boosts.map((b) => b.adId)).toEqual(['a1', 'b2'])
     expect(boosts[0]).toMatchObject({
