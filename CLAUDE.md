@@ -18,12 +18,15 @@ npm run dev              # http://localhost:3000
 
 npx vitest run                        # unit tests
 npx vitest run path/to/file.test.ts   # single test file
+npm run test:db                       # migration and view tests (supabase/tests): PGlite, or DB_TEST_URL
 npx tsc --noEmit                      # typecheck
 npm run lint                          # eslint
 npm run build                         # production build
 ```
 
 `npx supabase status` prints the local API URL/keys for `.env.local`.
+
+**CI** (`.github/workflows/ci.yml`) runs on every PR and push to master: unit tests, types, lint and build, then every migration on a real local Supabase Postgres (`supabase db start`) with `npm run test:db` against it. A new view or rule in a migration gets a test in `supabase/tests/`; locally those run on PGlite, which skips the pg_cron migrations 0003 to 0005.
 
 ## Architecture
 
