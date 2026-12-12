@@ -13,4 +13,9 @@ describe('proxy matcher', () => {
   it('keeps the reset pages outside the matcher', () => {
     expect(config.matcher.some((m) => m.startsWith('/forgot-password') || m.startsWith('/reset-password'))).toBe(false)
   })
+
+  it('lets scheduled jobs reach only the cron routes, which check their own secret', () => {
+    expect(PUBLIC_PATHS).toContain('/api/cron/')
+    expect(PUBLIC_PATHS.some((path) => path === '/api/' || path === '/api')).toBe(false)
+  })
 })

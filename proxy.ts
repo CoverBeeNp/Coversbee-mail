@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 // Reached from email links or by someone who can't log in — must stay public
 // even though the matcher below otherwise covers all of /api/:path*.
-export const PUBLIC_PATHS = ['/login', '/api/unsubscribe', '/api/auth/forgot-password', '/api/auth/reset-password']
+// /api/cron/ is called by scheduled jobs without a session; those routes
+// check CRON_SECRET themselves (lib/auth/cronSecret.ts).
+export const PUBLIC_PATHS = ['/login', '/api/unsubscribe', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/cron/']
 
 export async function proxy(request: NextRequest) {
   if (PUBLIC_PATHS.some((path) => request.nextUrl.pathname.startsWith(path))) {
