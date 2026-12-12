@@ -18,13 +18,14 @@ function buildPresets(): { label: string; from: string; to: string }[] {
   ]
 }
 
-export function DateRangeFilter({ from, to }: { from?: string; to?: string }) {
+// basePath is the page the filter belongs to, so it works on more than one page.
+export function DateRangeFilter({ from, to, basePath = '/finance' }: { from?: string; to?: string; basePath?: string }) {
   const hasFilter = Boolean(from || to)
   const presets = buildPresets()
 
   return (
     <div className="space-y-4">
-      <form className="flex flex-wrap items-end gap-4" action="/" method="get">
+      <form className="flex flex-wrap items-end gap-4" action={basePath} method="get">
         <div>
           <label className="field-label" htmlFor="from">From</label>
           <input id="from" name="from" type="date" defaultValue={from} className="field-input" />
@@ -38,7 +39,7 @@ export function DateRangeFilter({ from, to }: { from?: string; to?: string }) {
         </button>
       </form>
       <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-        <Link href="/finance" className={hasFilter ? 'btn-outline' : 'btn-primary'}>
+        <Link href={basePath} className={hasFilter ? 'btn-outline' : 'btn-primary'}>
           All time
         </Link>
         {presets.map((preset) => {
@@ -46,7 +47,7 @@ export function DateRangeFilter({ from, to }: { from?: string; to?: string }) {
           return (
             <Link
               key={preset.label}
-              href={`/finance?from=${preset.from}&to=${preset.to}`}
+              href={`${basePath}?from=${preset.from}&to=${preset.to}`}
               className={active ? 'btn-primary' : 'btn-outline'}
             >
               {preset.label}

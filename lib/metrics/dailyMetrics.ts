@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { toCsv } from '@/lib/csv'
 
-// The daily_metrics view (migration 0017), one row per Nepal day. Column
+// The daily_metrics view (migrations 0017, 0019 to 0021), one row per Nepal day. Column
 // meanings are in docs/data-model.md.
 export const DAILY_METRIC_COLUMNS = [
   'day',
@@ -23,6 +23,12 @@ export const DAILY_METRIC_COLUMNS = [
   'ad_clicks',
   'ad_link_clicks',
   'ad_currency',
+  'website_orders',
+  'website_revenue',
+  'staff_orders',
+  'staff_revenue',
+  'ad_conversations',
+  'ad_meta_orders',
 ] as const
 
 export type DailyMetricColumn = (typeof DAILY_METRIC_COLUMNS)[number]

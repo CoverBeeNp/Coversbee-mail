@@ -15,3 +15,12 @@ export function formatDate(iso: string): string {
 export function formatDays(days: number | null): string {
   return days === null ? '—' : `${days.toFixed(1)} days`
 }
+
+// Meta reports ad spend in US dollars, and it stays in dollars.
+export function formatUsd(value: number): string {
+  return `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+export function formatCount(value: number): string {
+  return Math.round(value).toLocaleString('en-US')
+}
