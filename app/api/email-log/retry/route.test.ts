@@ -10,6 +10,7 @@ vi.mock('@/lib/zoho/client', () => ({ sendEmail: (...args: any[]) => sendEmailMo
 
 const orderUpdates: any[] = []
 const emailLogInserts: any[] = []
+let orderOverrides: any = {}
 
 function fakeSupabase() {
   return {
@@ -39,6 +40,7 @@ function fakeSupabase() {
                 data: {
                   id: 'order-1', blanxer_order_number: '99', parsed_items: [], total: 100, customer_id: 'cust-1',
                   customers: { name: 'Test Customer', email: 'customer@example.com' },
+                  ...orderOverrides,
                 },
                 error: null,
               }),
@@ -66,6 +68,7 @@ describe('POST /api/email-log/retry', () => {
   beforeEach(() => {
     orderUpdates.length = 0
     emailLogInserts.length = 0
+    orderOverrides = {}
     requireStaffMock.mockReset()
     sendEmailMock.mockReset()
   })
@@ -104,6 +107,15 @@ describe('POST /api/email-log/retry', () => {
     expect(orderUpdates).toHaveLength(0)
     expect(emailLogInserts).toHaveLength(1)
     expect(emailLogInserts[0]).toMatchObject({ status: 'failed' })
+  })
+
+  it('refuses an order with no customer, since there is no one to email or log against', async () => {
+    requireStaffMock.mockResolvedValue({ id: 'staff-1' })
+    orderOverrides = { customer_id: null, customers: null }
+    const res = await POST(fakeRequest({ emailLogId: 'log-1' }))
+    expect(res.status).toBe(409)
+    expect(sendEmailMock).not.toHaveBeenCalled()
+    expect(emailLogInserts).toHaveLength(0)
   })
 
   it('refuses to retry a campaign email', async () => {

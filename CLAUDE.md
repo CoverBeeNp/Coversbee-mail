@@ -53,5 +53,6 @@ npm run build                         # production build
 ## Conventions
 
 - Path alias `@/*` maps to the repo root (see `tsconfig.json`).
+- `lib/database.types.ts` is generated from the migrations (`npm run db:types` with a local Supabase running, or the `database-types` artifact of a CI run) and passed to every Supabase client. CI fails when a migration changes without it being regenerated. Don't edit it by hand.
 - Tests are colocated as `*.test.ts` next to the module they cover (Vitest, node environment).
 - User-supplied content (customer names/addresses from Blanxer, parsed order fields) is HTML-escaped before interpolation into email templates (`lib/zoho/templates.ts`'s `escapeHtml`).

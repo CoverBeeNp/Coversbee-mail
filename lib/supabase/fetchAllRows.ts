@@ -1,4 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/database.types'
+
+// Any table or view in lib/database.types.ts, so a misspelt name fails the build.
+export type TableOrView = keyof Database['public']['Tables'] | keyof Database['public']['Views']
 
 // PostgREST caps a single response at 1000 rows, so every row has to be read
 // in explicitly ordered pages. Without an `order by` the server is free to
@@ -11,7 +15,7 @@ const PAGE_SIZE = 1000
 
 export async function fetchAllRows<T>(
   supabase: SupabaseClient,
-  table: string,
+  table: TableOrView,
   columns: string,
   orderColumn: string,
   // A unique column to break ties in orderColumn. Pass null when orderColumn
