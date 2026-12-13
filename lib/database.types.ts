@@ -267,6 +267,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"raw_blanxer_products": {
+                  Row: {
+                    "blanxer_product_id": string,"fetched_at": string,"name": string | null,"payload": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blanxer_product_id": string,"fetched_at"?: string,"name"?: string | null,"payload": NonNullable<Json>
+                  }
+                  Update: {
+                    "blanxer_product_id"?: string,"fetched_at"?: string,"name"?: string | null,"payload"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"raw_meta_ad_audience": {
                   Row: {
                     "ad_account_id": string,"ad_id": string,"age": string,"day": string,"fetched_at": string,"gender": string,"id": string,"payload": NonNullable<Json>
@@ -291,6 +305,20 @@ isOneToOne: false
                   }
                   Update: {
                     "ad_account_id"?: string,"ad_id"?: string,"day"?: string,"fetched_at"?: string,"id"?: string,"payload"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"restock_settings": {
+                  Row: {
+                    "cover_weeks": number,"id": boolean,"lead_weeks": number,"safety_weeks": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cover_weeks"?: number,"id"?: boolean,"lead_weeks"?: number,"safety_weeks"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "cover_weeks"?: number,"id"?: boolean,"lead_weeks"?: number,"safety_weeks"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -351,6 +379,14 @@ isOneToOne: false
                 },"daily_metrics": {
                   Row: {
                     "ad_clicks": number | null,"ad_conversations": number | null,"ad_currency": string | null,"ad_impressions": number | null,"ad_link_clicks": number | null,"ad_meta_orders": number | null,"ad_spend": number | null,"average_order_value": number | null,"cancelled_orders": number | null,"day": string | null,"expenses": number | null,"gross_profit": number | null,"lines_without_cost": number | null,"new_customers": number | null,"orders": number | null,"product_cost": number | null,"returned_orders": number | null,"returning_orders": number | null,"revenue": number | null,"staff_orders": number | null,"staff_revenue": number | null,"units": number | null,"website_orders": number | null,"website_revenue": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"restock_suggestions": {
+                  Row: {
+                    "cost_per_item": number | null,"cover_weeks": number,"last_sale_day": string | null,"lead_weeks": number,"option_name": string | null,"order_cost": number | null,"order_qty": number | null,"price": number | null,"product_id": string,"product_name": string | null,"safety_weeks": number,"status": string | null,"stock": number | null,"trend": string | null,"units_30": number | null,"units_7": number | null,"units_90": number | null,"variant_id": string | null,"variant_position": number | null,"weekly_rate": number | null,"weeks_left": number | null,"window_days": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -417,6 +453,22 @@ isOneToOne: false
       referencedRelation: "customers"
       referencedColumns: ["id"]
     }
+                  ]
+                },"stg_product_variants": {
+                  Row: {
+                    "cost_per_item": number | null,"option_name": string | null,"price": number | null,"product_created_at": string | null,"product_id": string,"product_name": string | null,"product_status": string | null,"stock": number | null,"variant_id": string | null,"variant_position": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"variant_sales": {
+                  Row: {
+                    "last_sale_day": string | null,"units_30": number | null,"units_7": number | null,"units_90": number | null,"variant_id": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
                   ]
                 }
           }
