@@ -332,12 +332,12 @@ describe('restock views', () => {
       const rows = await suggestions()
       expect(Object.keys(rows).sort()).toEqual(['n1', 'v1', 'v2', 'v3'])
       // 2 in 30 days and 3 in 90: (0.467 + 0.233) / 2 = 0.35 a week. None left, so
-      // order 0.35 x (2 lead + 4 cover + 1 safety) = 2.45, rounded up to 3.
+      // order 0.35 x (3 lead + 4 cover + 1 safety) = 2.8, rounded up to 3.
       expect(rows.v1).toEqual({ u7: 2, u30: 2, u90: 3, window_days: 90, rate: 0.35, weeks_left: 0, order_qty: 3, order_cost: 600, status: 'out', trend: 'up' })
       expect(rows.v2).toMatchObject({ u30: 4, rate: 0.622, weeks_left: 80.4, order_qty: 0, status: 'ok' })
       expect(rows.v3).toMatchObject({ u90: 0, rate: 0, weeks_left: null, order_qty: 0, status: 'no_recent_sales', trend: null })
       // Listed 10 days ago, so its pace is over 14 days, not 90: 1 a week, 1 left.
-      expect(rows.n1).toMatchObject({ window_days: 14, rate: 1, weeks_left: 1, order_qty: 6, status: 'reorder' })
+      expect(rows.n1).toMatchObject({ window_days: 14, rate: 1, weeks_left: 1, order_qty: 7, status: 'reorder' })
     }))
 
   it('follows the weeks set on the page', () =>
@@ -346,8 +346,9 @@ describe('restock views', () => {
       await addProduct('P', new Date().toISOString(), 200, [{ id: 'v1', stock: 0 }])
       await sell('P', 'v1', 2, 2)
       await sell('P', 'v1', 1, 60)
-      await db.query(`update restock_settings set lead_weeks = 4`)
-      expect((await suggestions()).v1).toMatchObject({ order_qty: 4 })
+      await db.query(`update restock_settings set lead_weeks = 9`)
+      // By road: 0.35 x (9 + 4 + 1) = 4.9, rounded up to 5.
+      expect((await suggestions()).v1).toMatchObject({ order_qty: 5 })
     }))
 })
 

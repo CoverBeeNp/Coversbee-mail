@@ -70,7 +70,7 @@ Reading `daily_metrics`:
 | `customers` | Customers matched by Blanxer id, then phone, then email |
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
-| `restock_settings` | One row: `lead_weeks` (2), `cover_weeks` (4) and `safety_weeks` (1), edited on the Restock page |
+| `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1), edited on the Restock page |
 | `bank_balance` | One row: the balance staff last entered |
 | `monthly_statements` | Frozen monthly P&L snapshots. Never recomputed |
 | `blanxer_sync_state` | One row: when the last complete sync ran |

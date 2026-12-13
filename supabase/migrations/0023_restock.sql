@@ -16,12 +16,13 @@ create table raw_blanxer_products (
 );
 
 -- One row: the weeks staff plan around, editable on the Restock page.
---   lead_weeks    from placing an order with the supplier to having the stock
+--   lead_weeks    from placing an order with the supplier to having the stock:
+--                 3 weeks by air (the default), about 2 months by road
 --   cover_weeks   how many weeks of sales each order should last
 --   safety_weeks  extra stock held for a busier week than usual
 create table restock_settings (
   id boolean primary key default true,
-  lead_weeks numeric not null default 2 check (lead_weeks >= 0 and lead_weeks <= 26),
+  lead_weeks numeric not null default 3 check (lead_weeks >= 0 and lead_weeks <= 26),
   cover_weeks numeric not null default 4 check (cover_weeks > 0 and cover_weeks <= 52),
   safety_weeks numeric not null default 1 check (safety_weeks >= 0 and safety_weeks <= 26),
   updated_at timestamptz not null default now(),

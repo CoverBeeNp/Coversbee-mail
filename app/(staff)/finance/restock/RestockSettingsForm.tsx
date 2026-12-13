@@ -6,7 +6,7 @@ import { saveRestockSettings } from '@/lib/restock/settings'
 import type { RestockSettings } from '@/lib/restock/restock'
 
 const FIELDS: { key: keyof RestockSettings; label: string; help: string }[] = [
-  { key: 'lead_weeks', label: 'Lead time', help: 'Weeks from ordering to having the stock' },
+  { key: 'lead_weeks', label: 'Lead time', help: 'From ordering to having the stock: 3 by air, about 9 by road' },
   { key: 'cover_weeks', label: 'Cover', help: 'Weeks of sales each order should last' },
   { key: 'safety_weeks', label: 'Safety', help: 'Extra weeks held for a busy spell' },
 ]
