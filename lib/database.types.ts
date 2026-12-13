@@ -179,14 +179,42 @@ isOneToOne: false
                   ]
                 },"meta_ad_accounts": {
                   Row: {
-                    "ad_account_id": string,"currency": string | null,"last_synced_at": string | null,"settled_through": string | null,"timezone_name": string | null
+                    "ad_account_id": string,"audience_settled_through": string | null,"currency": string | null,"last_synced_at": string | null,"settled_through": string | null,"timezone_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id": string,"currency"?: string | null,"last_synced_at"?: string | null,"settled_through"?: string | null,"timezone_name"?: string | null
+                    "ad_account_id": string,"audience_settled_through"?: string | null,"currency"?: string | null,"last_synced_at"?: string | null,"settled_through"?: string | null,"timezone_name"?: string | null
                   }
                   Update: {
-                    "ad_account_id"?: string,"currency"?: string | null,"last_synced_at"?: string | null,"settled_through"?: string | null,"timezone_name"?: string | null
+                    "ad_account_id"?: string,"audience_settled_through"?: string | null,"currency"?: string | null,"last_synced_at"?: string | null,"settled_through"?: string | null,"timezone_name"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"meta_ad_products": {
+                  Row: {
+                    "ad_id": string,"matched_at": string,"matched_by": string,"product_name": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_id": string,"matched_at"?: string,"matched_by": string,"product_name"?: string | null
+                  }
+                  Update: {
+                    "ad_id"?: string,"matched_at"?: string,"matched_by"?: string,"product_name"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"meta_ads": {
+                  Row: {
+                    "ad_account_id": string,"ad_id": string,"caption": string | null,"fetched_at": string,"name": string | null,"payload": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"ad_id": string,"caption"?: string | null,"fetched_at"?: string,"name"?: string | null,"payload": NonNullable<Json>
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"ad_id"?: string,"caption"?: string | null,"fetched_at"?: string,"name"?: string | null,"payload"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -235,6 +263,20 @@ isOneToOne: false
                   }
                   Update: {
                     "blanxer_id"?: string,"blanxer_updated_at"?: string | null,"fetched_at"?: string,"id"?: string,"list_created_at"?: string,"order_number"?: string,"payload"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"raw_meta_ad_audience": {
+                  Row: {
+                    "ad_account_id": string,"ad_id": string,"age": string,"day": string,"fetched_at": string,"gender": string,"id": string,"payload": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"ad_id": string,"age": string,"day": string,"fetched_at"?: string,"gender": string,"id"?: string,"payload": NonNullable<Json>
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"ad_id"?: string,"age"?: string,"day"?: string,"fetched_at"?: string,"gender"?: string,"id"?: string,"payload"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -298,7 +340,15 @@ isOneToOne: false
                 }
           }
           Views: {
-            "daily_metrics": {
+            "ad_audience_by_product": {
+                  Row: {
+                    "age": string,"boosts": number | null,"clicks": number | null,"conversations": number | null,"day": string,"deep_conversations": number | null,"gender": string,"impressions": number | null,"meta_orders": number | null,"product_name": string | null,"row_key": string | null,"spend": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"daily_metrics": {
                   Row: {
                     "ad_clicks": number | null,"ad_conversations": number | null,"ad_currency": string | null,"ad_impressions": number | null,"ad_link_clicks": number | null,"ad_meta_orders": number | null,"ad_spend": number | null,"average_order_value": number | null,"cancelled_orders": number | null,"day": string | null,"expenses": number | null,"gross_profit": number | null,"lines_without_cost": number | null,"new_customers": number | null,"orders": number | null,"product_cost": number | null,"returned_orders": number | null,"returning_orders": number | null,"revenue": number | null,"staff_orders": number | null,"staff_revenue": number | null,"units": number | null,"website_orders": number | null,"website_revenue": number | null
                   }
@@ -309,6 +359,14 @@ isOneToOne: false
                 },"stg_ad_actions": {
                   Row: {
                     "action_type": string | null,"ad_id": string,"day": string,"value": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"stg_ad_audience": {
+                  Row: {
+                    "ad_account_id": string,"ad_id": string,"age": string,"clicks": number | null,"conversations": number | null,"currency": string | null,"day": string,"deep_conversations": number | null,"gender": string,"impressions": number | null,"meta_orders": number | null,"reach": number | null,"spend": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -325,6 +383,14 @@ isOneToOne: false
                 },"stg_ad_spend": {
                   Row: {
                     "ad_account_id": string,"ad_id": string,"ad_name": string | null,"adset_id": string | null,"campaign_id": string | null,"campaign_name": string | null,"clicks": number | null,"currency": string | null,"day": string,"impressions": number | null,"link_clicks": number | null,"reach": number | null,"spend": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"stg_ads": {
+                  Row: {
+                    "ad_account_id": string,"ad_id": string,"caption": string | null,"matched_by": string | null,"name": string | null,"product_name": string | null
                   }
                   ComputedFields: never
                   Relationships: [
