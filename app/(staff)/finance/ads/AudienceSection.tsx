@@ -41,7 +41,15 @@ function leanSentence(design: DesignAudience): string {
   }
   const [women, men] = design.genders
   const costs = `${usdOrDash(women.costPerConversation)} per conversation from women, ${usdOrDash(men.costPerConversation)} from men`
-  if (lean.kind === 'even') return `Women and men cost about the same to reach (${costs}), so target both.`
+  if (lean.kind === 'even') {
+    const mostly = women.shareOfConversations !== null && women.shareOfConversations >= 0.65
+      ? `Most conversations came from women (${share(women.shareOfConversations)}), but men`
+      : men.shareOfConversations !== null && men.shareOfConversations >= 0.65
+        ? `Most conversations came from men (${share(men.shareOfConversations)}), but women`
+        : 'Women and men'
+    const rest = mostly === 'Women and men' ? 'cost about the same' : 'cost about the same per conversation'
+    return `${mostly} ${rest} (${costs}), so there's no need to narrow the audience by gender.`
+  }
   const who = GENDER_LABEL[lean.gender].toLowerCase()
   const age = lean.topAge ? `, mostly aged ${ageLabel(lean.topAge)}` : ''
   return `Lean towards ${who}${age}: their conversations cost ${Math.round(lean.cheaperBy * 100)}% less (${costs}).`
@@ -92,7 +100,7 @@ function DesignDetail({ design }: { design: DesignAudience }) {
                   <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                   <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={40} allowDecimals={false} />
                   <Tooltip content={<AgeTooltip />} cursor={{ fill: CHART.grid, opacity: 0.4 }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} formatter={(value) => <span className="text-ink-soft">{value}</span>} />
                   {GENDERS.map((g) => (
                     <Bar key={g} dataKey={g} name={GENDER_LABEL[g]} fill={CHART[g === 'female' ? 'women' : 'men']} radius={BAR_RADIUS_TOP} maxBarSize={28} isAnimationActive={false} />
                   ))}
