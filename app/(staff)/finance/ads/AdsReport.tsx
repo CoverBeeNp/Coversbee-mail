@@ -13,12 +13,16 @@ import {
   type SpendComparison,
   type AdResultRow,
 } from '@/lib/ads/adInsights'
+import { audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
+import { captionOf } from '@/lib/ads/matchProduct'
+import type { AdDesign } from '@/lib/ads/loadAds'
 import { formatAmount, formatCount, formatPercent, formatUsd } from '@/lib/format'
 import { StatTile } from '../../StatTile'
 import { DateRangeFilter } from '../DateRangeFilter'
 import { AdTrendCharts } from './AdTrendCharts'
 import { SpendScatter } from './SpendScatter'
 import { BoostTable } from './BoostTable'
+import { AudienceSection, type UnmatchedBoost } from './AudienceSection'
 
 function usdOrDash(value: number | null): string {
   return value === null ? '—' : formatUsd(value)
@@ -35,11 +39,14 @@ function monthName(month: string): string {
 export function AdsReport({
   metricRows,
   adRows,
+  audience = null,
   from,
   to,
 }: {
   metricRows: DailyMetric[]
   adRows: AdResultRow[]
+  // Null until migration 0022 is in place.
+  audience?: { audienceRows: AudienceRow[]; adDesigns: AdDesign[] } | null
   from?: string
   to?: string
 }) {
@@ -61,6 +68,17 @@ export function AdsReport({
     .filter((week) => week.dayCount === 7)
     .map((week) => ({ start: week.start, adSpend: week.adSpend, revenue: week.revenue, orders: week.orders }))
   const hasFilter = Boolean(from || to)
+  const designByAd = new Map((audience?.adDesigns ?? []).map((ad) => [ad.ad_id, ad]))
+  const byDesign = audience ? audienceByDesign(audience.audienceRows, from, to) : null
+  const unmatched: UnmatchedBoost[] = boosts
+    .filter((boost) => designByAd.get(boost.adId)?.matched_by === 'none')
+    .map((boost) => ({
+      adId: boost.adId,
+      caption: captionOf({ caption: designByAd.get(boost.adId)?.caption, name: boost.name }),
+      spend: boost.spend,
+      conversations: boost.conversations,
+    }))
+    .sort((a, b) => b.spend - a.spend)
 
   return (
     <div className="page space-y-6">
@@ -85,7 +103,11 @@ export function AdsReport({
           <Funnel totals={totals} deepConversations={deepConversations} />
           {trend.length > 0 && <AdTrendCharts data={trend} unit={unit} />}
           <SpendWeeks comparison={comparison} scatter={scatter} />
-          <BoostTable boosts={boosts} />
+          {byDesign && <AudienceSection designs={byDesign.designs} unmatched={unmatched} />}
+          <BoostTable
+            boosts={boosts}
+            designs={audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null}
+          />
           <MonthTable months={months} />
           <Notes />
         </>

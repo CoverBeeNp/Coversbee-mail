@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { loadDailyMetrics } from '@/lib/metrics/dailyMetrics'
-import { loadAdResults } from '@/lib/ads/loadAds'
+import { loadAdDesigns, loadAdResults, loadAudience } from '@/lib/ads/loadAds'
 import { AdsReport } from './AdsReport'
 
 export const metadata: Metadata = { title: 'Ads & sales' }
@@ -29,5 +29,15 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
     )
   }
   const [metricRows, adRows] = loaded
-  return <AdsReport metricRows={metricRows} adRows={adRows} from={from} to={to} />
+
+  // Gender, age and designs come from migration 0022 and the next Meta sync.
+  // Without them the rest of the page still shows.
+  let audience = null
+  try {
+    const [audienceRows, adDesigns] = await Promise.all([loadAudience(supabase), loadAdDesigns(supabase)])
+    audience = { audienceRows, adDesigns }
+  } catch {
+    audience = null
+  }
+  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} from={from} to={to} />
 }

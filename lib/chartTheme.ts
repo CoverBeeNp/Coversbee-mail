@@ -8,6 +8,10 @@ export const CHART = {
   profit: '#0d9488',
   // Ad spend, added 2026-12-11. Passes the same checks next to the three above.
   ads: '#3b5bdb',
+  // Who responds to boosts, added 2026-12-12. A pair for their own charts only:
+  // passes the dataviz checks together (colour-blind ΔE 9.8, contrast 3:1 or more).
+  women: '#c2417a',
+  men: '#0b7fa6',
   grid: '#e7e4dc',
   axis: '#746f63',
   surface: '#ffffff',
