@@ -52,3 +52,18 @@ export async function getBlanxerOrderDetail(
   if (!res.ok) throw new Error(`Blanxer order detail failed (${res.status})`)
   return (await res.json()) as BlanxerApiOrderDetail
 }
+
+// One product as Blanxer lists it: its variants (colour/phone model) carry the
+// stock on hand in `quantity`. Saved whole in raw_blanxer_products.
+export type BlanxerProduct = { _id: string; name?: string; variants?: unknown[] } & Record<string, unknown>
+
+// Every product in the store with its stock per variant. Read-only.
+export async function listBlanxerProducts(token: string, storeId: string): Promise<BlanxerProduct[]> {
+  const res = await fetch(`${BASE_URL}/product/${storeId}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...CF_HEADERS },
+  })
+  if (!res.ok) throw new Error(`Blanxer product list failed (${res.status})`)
+  const body = await res.json()
+  if (!Array.isArray(body)) throw new Error('Blanxer product list: unexpected response')
+  return (body as BlanxerProduct[]).filter((product) => typeof product?._id === 'string')
+}

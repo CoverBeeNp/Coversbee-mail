@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/blanxer")
-          echo "$body" | jq '{ok, imported, updated, remaining, rawRemaining, errors: (.errors | length)}'
+          echo "$body" | jq '{ok, imported, updated, remaining, rawRemaining, products, errors: (.errors | length)}'
           echo "$body" | jq -e '.ok == true' > /dev/null
 
       - name: Sync Meta ad figures
