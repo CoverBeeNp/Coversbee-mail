@@ -5,6 +5,7 @@ const listMock = vi.fn()
 const detailMock = vi.fn()
 const saveOrderMock = vi.fn()
 const fetchAllRowsMock = vi.fn()
+const productsMock = vi.fn()
 const cursorUpdates: any[] = []
 const rawUpserts: any[][] = []
 let storedOrders: any[] = []
@@ -18,6 +19,7 @@ vi.mock('@/lib/blanxer/client', () => ({
 vi.mock('@/lib/blanxer/mapOrder', () => ({ mapBlanxerOrder: (detail: any) => ({ blanxerId: detail._id }) }))
 vi.mock('@/lib/orders/saveOrder', () => ({ saveOrder: (...args: any[]) => saveOrderMock(...args) }))
 vi.mock('@/lib/supabase/fetchAllRows', () => ({ fetchAllRows: (...args: any[]) => fetchAllRowsMock(...args) }))
+vi.mock('@/lib/blanxer/products', () => ({ syncBlanxerProducts: (...args: any[]) => productsMock(...args) }))
 
 import { syncFromBlanxer } from './sync'
 
@@ -55,6 +57,7 @@ describe('syncFromBlanxer', () => {
     listMock.mockReset()
     detailMock.mockImplementation(async (_t: string, _s: string, id: string) => ({ _id: id }))
     saveOrderMock.mockResolvedValue('updated')
+    productsMock.mockResolvedValue(38)
     fetchAllRowsMock.mockImplementation(async (_s: any, table: string) => {
       if (table === 'orders') return storedOrders
       if (storedRaw instanceof Error) throw storedRaw
@@ -196,5 +199,20 @@ describe('syncFromBlanxer', () => {
     listReturns([])
     await syncFromBlanxer(supabase, 'key', { now })
     expect(cursorUpdates).toEqual([{ last_synced_at: now.toISOString() }])
+  })
+
+  it('reads product stock on every sync', async () => {
+    listReturns([])
+    const result = await syncFromBlanxer(supabase, 'key', { now })
+    expect(productsMock).toHaveBeenCalledWith(supabase, 'tok', 'store', now)
+    expect(result.products).toBe(38)
+  })
+
+  it('reports a failed stock read without failing the order sync', async () => {
+    listReturns([])
+    productsMock.mockRejectedValueOnce(new Error('Blanxer product list failed (500)'))
+    const result = await syncFromBlanxer(supabase, 'key', { now })
+    expect(result.products).toBe(0)
+    expect(result.errors).toContain('Product stock: Blanxer product list failed (500)')
   })
 })

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { inRollback, openDb, type Db } from './db'
 
-// Checks the rules the clean and report views apply (migrations 0016 to 0022)
+// Checks the rules the clean and report views apply (migrations 0016 to 0023)
 // on a real schema. See ./db.ts for where the database comes from.
 
 let db: Db
@@ -261,6 +261,96 @@ describe('ad audience views', () => {
     }))
 })
 
+describe('restock views', () => {
+  // Midday UTC `days` ago, which is the same Nepal date as UTC.
+  function daysAgo(days: number): string {
+    const date = new Date()
+    date.setUTCHours(6, 0, 0, 0)
+    date.setUTCDate(date.getUTCDate() - days)
+    return date.toISOString()
+  }
+
+  async function addProduct(id: string, fetchedAt: string, createdDaysAgo: number, variants: { id: string; stock: number; cost?: number }[]) {
+    const payload = {
+      _id: id,
+      name: `Case ${id}`,
+      status: 'Active',
+      created_at: daysAgo(createdDaysAgo),
+      variants: variants.map((v) => ({ _id: v.id, option_name: `Black/iPhone ${v.id}`, quantity: v.stock, cost_per_item: v.cost ?? 200, price: 700 })),
+    }
+    await db.query(`insert into raw_blanxer_products (blanxer_product_id, name, payload, fetched_at) values ($1, $2, $3::jsonb, $4)`, [
+      id,
+      payload.name,
+      JSON.stringify(payload),
+      fetchedAt,
+    ])
+  }
+
+  let n = 100
+  async function sell(productId: string, variantId: string, qty: number, days: number, status = 'Delivered') {
+    n++
+    const name = `Case ${productId}`
+    await addOrder({
+      id: orderId(n),
+      blanxerId: `sale-${n}`,
+      createdAt: daysAgo(days),
+      total: 700 * qty,
+      status,
+      items: [{ name, qty }],
+      payload: { ordered_products: [{ product_name: name, variant_id: variantId }] },
+    })
+  }
+
+  type Suggestion = Record<string, unknown>
+  async function suggestions(): Promise<Record<string, Suggestion>> {
+    const rows = await db.query<Suggestion & { variant_id: string }>(
+      `select variant_id, units_7::int as u7, units_30::int as u30, units_90::int as u90, window_days::int as window_days,
+              weekly_rate::float8 as rate, weeks_left::float8 as weeks_left, order_qty, order_cost::float8 as order_cost, status, trend
+       from restock_suggestions`
+    )
+    return Object.fromEntries(rows.map(({ variant_id, ...rest }) => [variant_id, rest]))
+  }
+
+  it('works out sales speed, weeks left and how many to order', () =>
+    inRollback(db, async () => {
+      await addCustomer()
+      const latest = new Date().toISOString()
+      await addProduct('P', latest, 200, [
+        { id: 'v1', stock: 0 },
+        { id: 'v2', stock: 50 },
+        { id: 'v3', stock: 2 },
+      ])
+      await addProduct('NEW', latest, 10, [{ id: 'n1', stock: 1 }])
+      // Removed from the store before the latest read.
+      await addProduct('OLD', '2020-01-01T00:00:00Z', 400, [{ id: 'o1', stock: 9 }])
+      await sell('P', 'v1', 2, 2)
+      await sell('P', 'v1', 1, 60)
+      await sell('P', 'v1', 5, 3, 'Cancelled')
+      await sell('P', 'v2', 4, 20)
+      await sell('NEW', 'n1', 2, 5)
+
+      const rows = await suggestions()
+      expect(Object.keys(rows).sort()).toEqual(['n1', 'v1', 'v2', 'v3'])
+      // 2 in 30 days and 3 in 90: (0.467 + 0.233) / 2 = 0.35 a week. None left, so
+      // order 0.35 x (2 lead + 4 cover + 1 safety) = 2.45, rounded up to 3.
+      expect(rows.v1).toEqual({ u7: 2, u30: 2, u90: 3, window_days: 90, rate: 0.35, weeks_left: 0, order_qty: 3, order_cost: 600, status: 'out', trend: 'up' })
+      expect(rows.v2).toMatchObject({ u30: 4, rate: 0.622, weeks_left: 80.4, order_qty: 0, status: 'ok' })
+      expect(rows.v3).toMatchObject({ u90: 0, rate: 0, weeks_left: null, order_qty: 0, status: 'no_recent_sales', trend: null })
+      // Listed 10 days ago, so its pace is over 14 days, not 90: 1 a week, 1 left.
+      expect(rows.n1).toMatchObject({ window_days: 14, rate: 1, weeks_left: 1, order_qty: 6, status: 'reorder' })
+    }))
+
+  it('follows the weeks set on the page', () =>
+    inRollback(db, async () => {
+      await addCustomer()
+      await addProduct('P', new Date().toISOString(), 200, [{ id: 'v1', stock: 0 }])
+      await sell('P', 'v1', 2, 2)
+      await sell('P', 'v1', 1, 60)
+      await db.query(`update restock_settings set lead_weeks = 4`)
+      expect((await suggestions()).v1).toMatchObject({ order_qty: 4 })
+    }))
+})
+
 describe('daily_metrics', () => {
   it('counts revenue net of delivery, splits website and staff orders, and keeps expense-only days', () =>
     inRollback(db, async () => {
@@ -297,6 +387,11 @@ describe('access', () => {
     'stg_ad_audience',
     'stg_ads',
     'ad_audience_by_product',
+    'raw_blanxer_products',
+    'restock_settings',
+    'stg_product_variants',
+    'variant_sales',
+    'restock_suggestions',
     'daily_metrics',
   ])(
     'logged-out visitors cannot read %s',

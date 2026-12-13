@@ -21,6 +21,7 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | Table | One row per | Notes |
 | --- | --- | --- |
 | `raw_blanxer_orders` | Blanxer order | Full order detail in `payload`. Saved on every sync, and older orders are filled in after real changes (`lib/blanxer/sync.ts`). Holds customer details: service role only |
+| `raw_blanxer_products` | Blanxer product | The product as listed by `GET /product/:store_id`, read on every Blanxer sync (`lib/blanxer/products.ts`). Each variant's stock on hand is `payload -> variants[] -> quantity`; the product-level `quantity` is sometimes 0 when variants have stock, so it isn't used. One read shares one `fetched_at`, and views use only the latest read |
 | `raw_meta_ad_insights` | Boost (Meta ad) and day | Meta's figures as returned, in the ad account's time zone and currency (`lib/meta/syncAds.ts`). The first sync reads from 2025, later ones re-read the last 28 days, which Meta can still revise |
 | `meta_ad_accounts` | Ad account | Its currency and time zone, how far figures are settled (`settled_through`, and `audience_settled_through` for the age and gender split), and when they were last read. Instagram boosts and CoversBee Ads bill to different accounts, so there can be several |
 | `raw_meta_ad_audience` | Boost, day, age band and gender | The same daily figures split by `age` (Meta's bands, e.g. `18-24`) and `gender` (`female`, `male`, `unknown`), as returned. Meta leaves out groups too small to report, so these don't always add up to `raw_meta_ad_insights`. Same 28-day re-read |
@@ -37,6 +38,8 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | `stg_ad_results` | Boost and day | `stg_ad_spend` plus the results that matter for boosts: `conversations` (messages started, 7-day attribution), `deep_conversations` (customer sent 3+ messages), `meta_orders` (Meta's `omni_purchase` estimate, not matched to Blanxer) and `engagements`. Read by the Ads & sales page |
 | `stg_ad_audience` | Boost, day, age band and gender | Spend, impressions, reach, clicks, `conversations`, `deep_conversations` and `meta_orders` as in `stg_ad_results` |
 | `stg_ads` | Boost | Name, caption, matched `product_name` and `matched_by` |
+| `stg_product_variants` | Variant in Blanxer's latest product list | `product_name`, `option_name` ('Colour/Phone model'), `price`, `cost_per_item` (0 counts as not entered) and `stock` |
+| `variant_sales` | Variant sold | Units sold less returns in the last 7, 30 and 90 Nepal days and `last_sale_day`, from revenue lines of `stg_order_items` with a Blanxer `variant_id` |
 | `stg_order_items` | Order line | From `orders.parsed_items`, with `is_revenue` from its order. `cost_per_item`, `line_cost`, `sku`, `product_id`, `variant_id` and `returned_qty` come from the matching Blanxer line, paired by position and product name. Unpaired lines have no cost, and a cost of 0 counts as not entered |
 
 ## Report views
@@ -46,6 +49,8 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 | `daily_metrics` | Nepal day, from the first order, expense or ad day to today, including days with no orders | Orders, cancelled, returned, revenue, units, average order value, product cost, gross profit, lines without cost, new customers, returning orders, expenses, ad spend, impressions, clicks and link clicks in `ad_currency`, website and staff-entered orders and revenue (`website_orders`, `website_revenue`, `staff_orders`, `staff_revenue`, from Blanxer's channel; manual orders are in neither), and ad conversations and Meta-counted orders (`ad_conversations`, `ad_meta_orders`). Download it as CSV from Finance, or at `/api/data/daily-metrics` |
 
 | `ad_audience_by_product` | Day, case design, gender and age band | `stg_ad_audience` added up over every boost about the design (`product_name` null for boosts that name none), with `boosts` counted. No reach, since it can't be added up. `row_key` is unique, for paging. Read by the Ads & sales page |
+
+| `restock_suggestions` | Variant | Stock, sales, `weekly_rate` (half the 30-day pace, half the 90-day pace, over a shorter window of at least 14 days for products listed recently), `weeks_left`, `order_qty` (when stock lasts no longer than lead + safety weeks: lead + cover + safety weeks of sales less stock, rounded up), `order_cost`, `status` (`out`, `reorder`, `ok`, `no_recent_sales`) and `trend`. Weeks come from `restock_settings`. Read by Finance → Restock |
 
 Reading `daily_metrics`:
 
@@ -65,6 +70,7 @@ Reading `daily_metrics`:
 | `customers` | Customers matched by Blanxer id, then phone, then email |
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
+| `restock_settings` | One row: `lead_weeks` (2), `cover_weeks` (4) and `safety_weeks` (1), edited on the Restock page |
 | `bank_balance` | One row: the balance staff last entered |
 | `monthly_statements` | Frozen monthly P&L snapshots. Never recomputed |
 | `blanxer_sync_state` | One row: when the last complete sync ran |

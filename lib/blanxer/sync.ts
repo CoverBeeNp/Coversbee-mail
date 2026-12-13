@@ -5,6 +5,7 @@ import { monthWindows } from '@/lib/blanxer/dateWindows'
 import { saveOrder } from '@/lib/orders/saveOrder'
 import { needsRawCopy, saveRawOrders, toRawRow, type RawOrderRow, type StoredRawOrder } from '@/lib/blanxer/rawOrders'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { syncBlanxerProducts } from '@/lib/blanxer/products'
 import type { BlanxerOrderListItem } from '@/lib/blanxer/types'
 
 // Before the store's first Blanxer order, so the whole history is always read.
@@ -19,6 +20,8 @@ export type SyncResult = {
   remaining: number
   // Older orders still waiting for their raw copy (raw_blanxer_orders).
   rawRemaining: number
+  // Products whose stock was read (raw_blanxer_products).
+  products: number
   errors: string[]
   complete: boolean
 }
@@ -160,12 +163,21 @@ export async function syncFromBlanxer(
     }
   }
 
+  // Stock for restock suggestions: one request, read on every sync.
+  let products = 0
+  try {
+    products = await syncBlanxerProducts(supabase, token, storeId, options.now)
+  } catch (err) {
+    errors.push(`Product stock: ${(err as Error).message}`)
+  }
+
   return {
     listed: listed.length,
     imported,
     updated,
     remaining,
     rawRemaining: rawOnly.length - rawProcessed,
+    products,
     errors,
     complete,
   }
