@@ -43,5 +43,5 @@ jobs:
           set -euo pipefail
           body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/meta")
-          echo "$body" | jq '{ok, status, rows, remainingMonths, errors: (.errors | length)}'
+          echo "$body" | jq '{ok, status, rows, audienceRows, ads, matchedAds, remainingMonths, errors: (.errors | length)}'
           echo "$body" | jq -e '.ok == true' > /dev/null

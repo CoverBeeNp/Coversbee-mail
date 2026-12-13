@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { adAccountPath, getAdAccount, getDailyAdInsights, MetaApiError } from './client'
+import { adAccountPath, getAdAccount, getAds, getDailyAdInsights, getDailyAudienceInsights, MetaApiError } from './client'
 
 const fetchMock = vi.fn()
 
@@ -53,5 +53,30 @@ describe('getDailyAdInsights', () => {
     expect(err).toBeInstanceOf(MetaApiError)
     expect(err.message).toBe('Meta API: User request limit reached')
     expect(err.isRateLimit).toBe(true)
+  })
+})
+
+describe('getDailyAudienceInsights', () => {
+  it('asks for the same daily rows split by age and gender', async () => {
+    fetchMock.mockResolvedValueOnce(reply({ data: [{ ad_id: 'a', date_start: '2026-01-01', age: '18-24', gender: 'female' }] }))
+    const rows = await getDailyAudienceInsights('t', '1', '2026-01-01', '2026-01-31')
+    expect(rows).toHaveLength(1)
+    const url = new URL(fetchMock.mock.calls[0][0])
+    expect(url.searchParams.get('breakdowns')).toBe('age,gender')
+    expect(url.searchParams.get('fields')).toContain('actions')
+    expect(url.searchParams.get('fields')).not.toContain('inline_link_clicks')
+  })
+})
+
+describe('getAds', () => {
+  it('reads current ads, then archived and deleted ones, once each', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reply({ data: [{ id: '1', name: 'A', creative: { body: 'Meet the Shield Case' } }] }))
+      .mockResolvedValueOnce(reply({ data: [{ id: '2', name: 'B' }, { id: '1', name: 'A' }] }))
+    const ads = await getAds('t', '9')
+    expect(ads.map((ad) => ad.id)).toEqual(['1', '2'])
+    expect(ads[0].creative?.body).toBe('Meet the Shield Case')
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('filtering')).toBeNull()
+    expect(JSON.parse(new URL(fetchMock.mock.calls[1][0]).searchParams.get('filtering')!)[0].value).toEqual(['ARCHIVED', 'DELETED'])
   })
 })

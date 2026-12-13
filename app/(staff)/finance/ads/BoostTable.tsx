@@ -31,7 +31,8 @@ function ranRange(boost: BoostSummary): string {
   return boost.firstDay === boost.lastDay ? formatDate(boost.firstDay) : `${formatDate(boost.firstDay)} to ${formatDate(boost.lastDay)}`
 }
 
-export function BoostTable({ boosts }: { boosts: BoostSummary[] }) {
+// designs: each boost's case design from its caption, or null before migration 0022.
+export function BoostTable({ boosts, designs = null }: { boosts: BoostSummary[]; designs?: Record<string, string | null> | null }) {
   const [sort, setSort] = useState<SortKey>('spend')
   const [showAll, setShowAll] = useState(false)
   const sorted = [...boosts].sort((a, b) => compare(a, b, sort))
@@ -59,6 +60,7 @@ export function BoostTable({ boosts }: { boosts: BoostSummary[] }) {
               <thead>
                 <tr>
                   <th>Post</th>
+                  {designs && <th>Design</th>}
                   <th>Ran</th>
                   <th className="text-right">Spend</th>
                   <th className="text-right">Views</th>
@@ -72,6 +74,7 @@ export function BoostTable({ boosts }: { boosts: BoostSummary[] }) {
                 {shown.map((boost) => (
                   <tr key={boost.adId}>
                     <td className="max-w-xs truncate text-ink" title={boost.name}>{boost.name}</td>
+                    {designs && <td className="whitespace-nowrap text-ink-soft">{designs[boost.adId] ?? '—'}</td>}
                     <td className="whitespace-nowrap text-ink-soft">
                       {ranRange(boost)}
                       <span className="block text-xs text-muted">{boost.daysRunning} {boost.daysRunning === 1 ? 'day' : 'days'} with spend</span>

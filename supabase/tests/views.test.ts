@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { inRollback, openDb, type Db } from './db'
 
-// Checks the rules the clean and report views apply (migrations 0016 to 0021)
+// Checks the rules the clean and report views apply (migrations 0016 to 0022)
 // on a real schema. See ./db.ts for where the database comes from.
 
 let db: Db
@@ -200,6 +200,67 @@ describe('Meta ad views', () => {
     }))
 })
 
+describe('ad audience views', () => {
+  async function addAudience(adId: string, day: string, age: string, gender: string, payload: Record<string, unknown>) {
+    await db.query(
+      `insert into raw_meta_ad_audience (ad_account_id, ad_id, day, age, gender, payload) values ('502', $1, $2, $3, $4, $5::jsonb)`,
+      [adId, day, age, gender, JSON.stringify(payload)]
+    )
+  }
+
+  it('reads results per age band and gender, with missing actions as 0', () =>
+    inRollback(db, async () => {
+      await db.query(`insert into meta_ad_accounts (ad_account_id, currency) values ('502', 'USD')`)
+      await addAudience('ad1', '2026-03-02', '18-24', 'female', {
+        spend: '0.75',
+        impressions: '300',
+        actions: [
+          { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: '4' },
+          { action_type: 'onsite_conversion.messaging_user_depth_3_message_send', value: '2' },
+          { action_type: 'post_engagement', value: '9' },
+        ],
+      })
+      await addAudience('ad1', '2026-03-02', '25-34', 'male', { spend: '0.25', impressions: '100' })
+
+      const rows = await db.query<Record<string, unknown>>(
+        `select age, gender, currency, spend::float8 as spend, impressions::int as impressions, conversations::int as conversations,
+                deep_conversations::int as deep, meta_orders::int as meta_orders
+         from stg_ad_audience order by age`
+      )
+      expect(rows).toEqual([
+        { age: '18-24', gender: 'female', currency: 'USD', spend: 0.75, impressions: 300, conversations: 4, deep: 2, meta_orders: 0 },
+        { age: '25-34', gender: 'male', currency: 'USD', spend: 0.25, impressions: 100, conversations: 0, deep: 0, meta_orders: 0 },
+      ])
+    }))
+
+  it('adds up boosts by design, with unmatched boosts under no design', () =>
+    inRollback(db, async () => {
+      const conv = (value: string) => ({ actions: [{ action_type: 'onsite_conversion.messaging_conversation_started_7d', value }] })
+      await addAudience('ad1', '2026-03-02', '18-24', 'female', { spend: '1', ...conv('3') })
+      await addAudience('ad2', '2026-03-02', '18-24', 'female', { spend: '2', ...conv('5') })
+      await addAudience('ad3', '2026-03-02', '18-24', 'female', { spend: '4', ...conv('1') })
+      await db.query(`insert into meta_ads (ad_id, ad_account_id, name, caption, payload) values
+        ('ad1', '502', 'A', 'Meet the Shield Case', '{}'), ('ad2', '502', 'B', '#shieldcase', '{}'), ('ad3', '502', 'C', 'Big sale', '{}')`)
+      await db.query(`insert into meta_ad_products (ad_id, product_name, matched_by) values
+        ('ad1', 'Shield Case', 'caption'), ('ad2', 'Shield Case', 'caption'), ('ad3', null, 'none')`)
+
+      const rows = await db.query<Record<string, unknown>>(
+        `select product_name, spend::float8 as spend, conversations::int as conversations, boosts::int as boosts, row_key
+         from ad_audience_by_product order by product_name nulls last`
+      )
+      expect(rows).toEqual([
+        { product_name: 'Shield Case', spend: 3, conversations: 8, boosts: 2, row_key: '2026-03-02|Shield Case|female|18-24' },
+        { product_name: null, spend: 4, conversations: 1, boosts: 1, row_key: '2026-03-02||female|18-24' },
+      ])
+      const ads = await db.query<Record<string, unknown>>(`select ad_id, product_name, matched_by from stg_ads order by ad_id`)
+      expect(ads).toEqual([
+        { ad_id: 'ad1', product_name: 'Shield Case', matched_by: 'caption' },
+        { ad_id: 'ad2', product_name: 'Shield Case', matched_by: 'caption' },
+        { ad_id: 'ad3', product_name: null, matched_by: 'none' },
+      ])
+    }))
+})
+
 describe('daily_metrics', () => {
   it('counts revenue net of delivery, splits website and staff orders, and keeps expense-only days', () =>
     inRollback(db, async () => {
@@ -224,7 +285,20 @@ describe('daily_metrics', () => {
 })
 
 describe('access', () => {
-  it.each(['raw_blanxer_orders', 'meta_ad_accounts', 'raw_meta_ad_insights', 'stg_orders', 'stg_ad_results', 'daily_metrics'])(
+  it.each([
+    'raw_blanxer_orders',
+    'meta_ad_accounts',
+    'raw_meta_ad_insights',
+    'raw_meta_ad_audience',
+    'meta_ads',
+    'meta_ad_products',
+    'stg_orders',
+    'stg_ad_results',
+    'stg_ad_audience',
+    'stg_ads',
+    'ad_audience_by_product',
+    'daily_metrics',
+  ])(
     'logged-out visitors cannot read %s',
     (relation) =>
       inRollback(db, async () => {
