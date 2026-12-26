@@ -2,6 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
+import { expireReports } from '@/lib/reports/cacheTags'
 import { normalizePhoneModel } from './phoneModel'
 import { extractColor } from './productColor'
 import { nextOrderNumber } from './orderNumber'
@@ -185,6 +186,7 @@ export async function createManualOrder(input: ManualOrderInput): Promise<Manual
     .select(SELECT_COLUMNS)
     .single()
   if (orderError) throw orderError
+  expireReports('orders')
 
   return fromRow({ ...(order as unknown as OrderRow), customer: { name: input.customerName, phone: input.customerPhone } })
 }
@@ -197,4 +199,5 @@ export async function deleteManualOrder(id: string): Promise<void> {
   const supabase = createServiceClient()
   const { error } = await supabase.from('orders').delete().eq('id', id).eq('source', 'manual')
   if (error) throw error
+  expireReports('orders')
 }

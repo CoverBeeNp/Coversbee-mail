@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth/requireStaff'
 import { parseAdAccountIds, syncMetaAds } from '@/lib/meta/syncAds'
+import { expireAfterMetaSync } from '@/lib/reports/afterSync'
+import { expireReports } from '@/lib/reports/cacheTags'
 
 export const maxDuration = 60
 
@@ -22,8 +24,11 @@ export async function POST(request: NextRequest) {
       deadline: Date.now() + TIME_BUDGET_MS,
       force: request.nextUrl.searchParams.get('force') === '1',
     })
+    expireAfterMetaSync(result)
     return NextResponse.json({ ok: true, ...result })
   } catch (err) {
+    // It may have stopped after saving some figures.
+    expireReports('ads')
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 502 })
   }
 }

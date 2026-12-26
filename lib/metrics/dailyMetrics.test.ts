@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DAILY_METRIC_COLUMNS, dailyMetricsCsv, monthlyFromDaily, nepalMonthStart, type DailyMetric } from './dailyMetrics'
+import { DAILY_METRIC_COLUMNS, dailyMetricsCsv, monthlyFromDaily, nepalMonthStart, monthToDate, type DailyMetric } from './dailyMetrics'
 
 function row(overrides: Partial<DailyMetric>): DailyMetric {
   const base = Object.fromEntries(DAILY_METRIC_COLUMNS.map((c) => [c, 0])) as unknown as DailyMetric
@@ -48,5 +48,22 @@ describe('nepalMonthStart', () => {
     // 19:00 UTC on Nov 30 is 00:45 on Dec 1 in Nepal.
     expect(nepalMonthStart(new Date('2026-11-30T19:00:00Z'))).toBe('2026-12-01')
     expect(nepalMonthStart(new Date('2026-11-30T17:00:00Z'))).toBe('2026-11-01')
+  })
+})
+
+describe('monthToDate', () => {
+  const row = (day: string, revenue: number) => ({ day, orders: 1, cancelled_orders: 0, returned_orders: 0, revenue, expenses: 100, units: 1 })
+
+  it('adds up only the current Nepal month', () => {
+    const now = new Date('2026-12-25T06:00:00Z')
+    expect(monthToDate([row('2026-11-30', 5000), row('2026-12-01', 1000), row('2026-12-24', 2000)], now)).toEqual({
+      month: '2026-12', revenue: 3000, expenses: 200, profit: 2800, unitsSold: 2,
+    })
+  })
+
+  it('starts a new month at zero', () => {
+    expect(monthToDate([row('2026-11-30', 5000)], new Date('2026-12-01T06:00:00Z'))).toEqual({
+      month: '2026-12', revenue: 0, expenses: 0, profit: 0, unitsSold: 0,
+    })
   })
 })

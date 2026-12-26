@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { loadMonthToDate } from '@/lib/metrics/dailyMetrics'
+import { monthToDate } from '@/lib/metrics/dailyMetrics'
+import { getDailyMetrics } from '@/lib/reports/cachedReports'
 import { loadLateOrderCandidates } from '@/lib/overview/lateOrderCandidates'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
 import { listStatements } from '@/lib/statements/statements'
@@ -56,7 +57,19 @@ export default async function TodayPage() {
   const supabase = await createServerClient()
   const service = createServiceClient()
 
-  const [{ data: trackedOrders }, { data: openOrders }, { count: failedSends }, { data: syncState }] = await Promise.all([
+  // All loaded together. Only open, older orders and this month's daily
+  // totals, not every order.
+  const [
+    { data: trackedOrders },
+    { data: openOrders },
+    { count: failedSends },
+    { data: syncState },
+    orders,
+    dailyRows,
+    statements,
+    bankBalance,
+    unsentEmails,
+  ] = await Promise.all([
     supabase.from('orders').select('status').not('status', 'is', null),
     supabase
       .from('orders')
@@ -71,19 +84,16 @@ export default async function TodayPage() {
       .eq('type', 'transactional')
       .gte('sent_at', daysAgoIso(FAILED_SENDS_DAYS)),
     service.from('blanxer_sync_state').select('last_synced_at').eq('id', true).single(),
-  ])
-
-  const statusCounts: Record<OrderStatus, number> = { received: 0, dispatched: 0, out_for_delivery: 0, delivered: 0, cancelled: 0 }
-  for (const order of trackedOrders ?? []) statusCounts[order.status as OrderStatus]++
-
-  // Only open, older orders and this month's daily totals, not every order.
-  const [orders, thisMonth, statements, bankBalance, unsentEmails] = await Promise.all([
     loadLateOrderCandidates(service, now),
-    loadMonthToDate(service, now),
+    getDailyMetrics(),
     listStatements(),
     getBankBalance(),
     loadOrdersMissingEmail(supabase, now),
   ])
+  const thisMonth = monthToDate(dailyRows, now)
+
+  const statusCounts: Record<OrderStatus, number> = { received: 0, dispatched: 0, out_for_delivery: 0, delivered: 0, cancelled: 0 }
+  for (const order of trackedOrders ?? []) statusCounts[order.status as OrderStatus]++
 
   // Same rule as "Late right now" on the Data page, so the two counts agree.
   const late = lateOrders(

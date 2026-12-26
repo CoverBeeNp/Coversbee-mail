@@ -136,9 +136,9 @@ export function DashboardCharts({
               <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(value: number) => value.toLocaleString()} width={70} />
               <Tooltip formatter={(value: number) => formatAmount(value)} />
               <Legend />
-              <Bar dataKey="revenue" name="Revenue" fill={CHART.revenue} radius={BAR_RADIUS_TOP} />
-              <Bar dataKey="expenses" name="Expenses" fill={CHART.expenses} radius={BAR_RADIUS_TOP} />
-              <Bar dataKey="profit" name="Profit" fill={CHART.profit} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="revenue" name="Revenue" fill={CHART.revenue} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="expenses" name="Expenses" fill={CHART.expenses} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="profit" name="Profit" fill={CHART.profit} radius={BAR_RADIUS_TOP} />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -172,7 +172,7 @@ export function DashboardCharts({
                   <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                   <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(value: number) => value.toLocaleString()} width={60} />
                   <Tooltip content={<SeasonalityTooltip metric={seasonalityMetric} year={seasonalityYear} />} />
-                  <Bar dataKey="average" fill={CHART.revenue} radius={BAR_RADIUS_TOP}>
+                  <Bar isAnimationActive={false} dataKey="average" fill={CHART.revenue} radius={BAR_RADIUS_TOP}>
                     {seasonalityData.map((row, i) => (
                       <Cell key={i} fillOpacity={row.years.length > 1 ? 1 : 0.4} />
                     ))}
@@ -199,7 +199,7 @@ export function DashboardCharts({
                 <XAxis type="number" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(value: number) => value.toLocaleString()} />
                 <YAxis dataKey="categoryName" type="category" width={150} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                 <Tooltip formatter={(value: number) => formatAmount(value)} />
-                <Bar dataKey="total" name="Spent" fill={CHART.expenses} radius={BAR_RADIUS_END} />
+                <Bar isAnimationActive={false} dataKey="total" name="Spent" fill={CHART.expenses} radius={BAR_RADIUS_END} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -221,7 +221,7 @@ export function DashboardCharts({
                 <XAxis type="number" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(value: number) => value.toLocaleString()} />
                 <YAxis dataKey="color" type="category" width={90} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                 <Tooltip formatter={(value: number) => (colorsMetric === 'revenue' ? formatAmount(value) : value.toLocaleString())} />
-                <Bar dataKey={colorsMetric} fill={CHART.revenue} radius={BAR_RADIUS_END} />
+                <Bar isAnimationActive={false} dataKey={colorsMetric} fill={CHART.revenue} radius={BAR_RADIUS_END} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -245,7 +245,7 @@ export function DashboardCharts({
                 <XAxis type="number" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={(value: number) => value.toLocaleString()} />
                 <YAxis dataKey="name" type="category" width={140} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                 <Tooltip formatter={(value: number) => (productsMetric === 'revenue' ? formatAmount(value) : value.toLocaleString())} />
-                <Bar dataKey={productsMetric} fill={CHART.revenue} radius={BAR_RADIUS_END} />
+                <Bar isAnimationActive={false} dataKey={productsMetric} fill={CHART.revenue} radius={BAR_RADIUS_END} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -272,6 +272,7 @@ export function DashboardCharts({
                   <YAxis dataKey="model" type="category" width={140} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
                   <Tooltip />
                   <Bar
+                    isAnimationActive={false}
                     dataKey="unitsSold"
                     fill={CHART.revenue}
                     radius={BAR_RADIUS_END}

@@ -157,7 +157,7 @@ export function trendUnit(days: AdDay[]): TrendUnit {
   return days.length <= DAILY_TREND_MAX_DAYS ? 'day' : 'week'
 }
 
-export type SpendGroup = {
+type SpendGroup = {
   key: 'none' | 'lower' | 'higher'
   label: string
   weeks: number

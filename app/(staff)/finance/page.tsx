@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
-import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
-import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { getDailyMetrics, getReportExpenses, getReportOrders, type ReportOrder } from '@/lib/reports/cachedReports'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
-import { loadDailyMetrics, monthlyFromDaily } from '@/lib/metrics/dailyMetrics'
+import { monthlyFromDaily } from '@/lib/metrics/dailyMetrics'
 import { productPerformance, type ProductPerformance } from '@/lib/analytics/products'
 import { deviceModelPerformance, extractModel } from '@/lib/analytics/deviceModels'
 import { colorPerformance, type ColorPerformance } from '@/lib/analytics/colorPerformance'
@@ -23,20 +22,6 @@ export const metadata: Metadata = { title: 'Finance data' }
 
 export const dynamic = 'force-dynamic'
 
-type ParsedItem = { name: string; color: string | null; variant: string | null; qty: number; lineTotal: number }
-type OrderRow = {
-  id: string
-  blanxer_order_number: string | null
-  customer_id: string | null
-  delivered_at: string | null
-  total: number | null
-  delivery_charge: number | null
-  status: string
-  created_at: string
-  parsed_items: ParsedItem[] | null
-}
-type ExpenseRow = { amount: number; expense_date: string; category: { name: string } | null }
-
 function currentTime(): Date {
   return new Date()
 }
@@ -48,23 +33,12 @@ export default async function DashboardPage({
 }) {
   await requireUser()
   const { from, to } = await searchParams
-  const supabase = createServiceClient()
   // Loaded together rather than one after another.
   const [bankBalance, allOrders, allExpenses, dailyRows] = await Promise.all([
     getBankBalance(),
-    fetchAllRows<OrderRow>(
-      supabase,
-      'orders',
-      'id, blanxer_order_number, customer_id, delivered_at, total, delivery_charge, status:blanxer_status, created_at, parsed_items',
-      'created_at'
-    ),
-    fetchAllRows<ExpenseRow>(
-      supabase,
-      'expenses',
-      'id, amount, expense_date, category:expense_categories(name)',
-      'expense_date'
-    ),
-    loadDailyMetrics(supabase),
+    getReportOrders(),
+    getReportExpenses(),
+    getDailyMetrics(),
   ])
 
   const safeOrders = allOrders.filter((o) => isWithinRange(o.created_at, from, to))
@@ -103,7 +77,7 @@ export default async function DashboardPage({
     colorsByModel[deviceModel.model] = colorPerformance(ordersForModel)
   }
 
-  const toDeliveryRow = (o: OrderRow) => ({
+  const toDeliveryRow = (o: ReportOrder) => ({
     id: o.id,
     orderNumber: o.blanxer_order_number,
     status: o.status,

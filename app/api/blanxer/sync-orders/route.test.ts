@@ -5,6 +5,7 @@ import type { NextRequest } from 'next/server'
 const requireStaffMock = vi.fn()
 const syncFromBlanxerMock = vi.fn()
 
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('@/lib/auth/requireStaff', () => ({ requireStaff: (...args: any[]) => requireStaffMock(...args) }))
 vi.mock('@/lib/blanxer/sync', () => ({ syncFromBlanxer: (...args: any[]) => syncFromBlanxerMock(...args) }))
 vi.mock('@/lib/supabase/server', () => ({ createServiceClient: () => ({}) }))

@@ -2,6 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
+import { expireReports } from '@/lib/reports/cacheTags'
 
 export type Expense = {
   id: string
@@ -74,6 +75,7 @@ export async function createExpense(input: ExpenseInput): Promise<Expense> {
   const supabase = createServiceClient()
   const { data, error } = await supabase.from('expenses').insert(toRow(input)).select(SELECT_COLUMNS).single()
   if (error) throw error
+  expireReports('expenses')
   return fromRow(data)
 }
 
@@ -82,6 +84,7 @@ export async function updateExpense(id: string, input: ExpenseInput): Promise<Ex
   const supabase = createServiceClient()
   const { data, error } = await supabase.from('expenses').update(toRow(input)).eq('id', id).select(SELECT_COLUMNS).single()
   if (error) throw error
+  expireReports('expenses')
   return fromRow(data)
 }
 
@@ -90,4 +93,5 @@ export async function deleteExpense(id: string): Promise<void> {
   const supabase = createServiceClient()
   const { error } = await supabase.from('expenses').delete().eq('id', id)
   if (error) throw error
+  expireReports('expenses')
 }

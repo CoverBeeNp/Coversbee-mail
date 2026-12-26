@@ -20,6 +20,8 @@ export type SyncResult = {
   remaining: number
   // Older orders still waiting for their raw copy (raw_blanxer_orders).
   rawRemaining: number
+  // Older orders whose raw copy was saved on this run.
+  rawSaved: number
   // Products whose stock was read (raw_blanxer_products).
   products: number
   errors: string[]
@@ -145,6 +147,7 @@ export async function syncFromBlanxer(
     ? listed.filter((item) => !changedIds.has(item._id) && needsRawCopy(item, rawById.get(item._id)))
     : []
   let rawProcessed = 0
+  let rawSaved = 0
   for (let i = 0; i < rawOnly.length; i += DETAIL_BATCH_SIZE) {
     if (options.deadline && Date.now() > options.deadline) break
     const batch = rawOnly.slice(i, i + DETAIL_BATCH_SIZE)
@@ -158,6 +161,7 @@ export async function syncFromBlanxer(
     rawProcessed += batch.length
     try {
       await saveRawOrders(supabase, rawRows)
+      rawSaved += rawRows.length
     } catch (err) {
       errors.push((err as Error).message)
     }
@@ -177,6 +181,7 @@ export async function syncFromBlanxer(
     updated,
     remaining,
     rawRemaining: rawOnly.length - rawProcessed,
+    rawSaved,
     products,
     errors,
     complete,

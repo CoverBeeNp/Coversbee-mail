@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { isCronRequest } from '@/lib/auth/cronSecret'
 import { syncFromBlanxer } from '@/lib/blanxer/sync'
+import { expireAfterBlanxerSync } from '@/lib/reports/afterSync'
+import { expireReports } from '@/lib/reports/cacheTags'
 
 export const maxDuration = 60
 
@@ -21,8 +23,11 @@ export async function POST(request: NextRequest) {
       now: new Date(),
       deadline: Date.now() + TIME_BUDGET_MS,
     })
+    expireAfterBlanxerSync(result)
     return NextResponse.json({ ok: true, ...result })
   } catch (err) {
+    // It may have stopped after saving some orders.
+    expireReports('orders', 'stock')
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 502 })
   }
 }

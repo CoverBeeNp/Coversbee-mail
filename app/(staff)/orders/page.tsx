@@ -82,13 +82,14 @@ export default function OrdersPage({ searchParams }: { searchParams: Promise<{ s
   }, [search, statusFilter, unsentOnly])
 
   useEffect(() => {
-    const timer = window.setTimeout(load, SEARCH_DELAY_MS)
+    // Wait for typing to stop, but load a list that isn't being searched at once.
+    const timer = window.setTimeout(load, search ? SEARCH_DELAY_MS : 0)
     window.addEventListener(ORDERS_SYNCED_EVENT, load)
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener(ORDERS_SYNCED_EVENT, load)
     }
-  }, [load])
+  }, [load, search])
 
   const filtering = search.trim() !== '' || statusFilter !== 'all' || unsentOnly
 

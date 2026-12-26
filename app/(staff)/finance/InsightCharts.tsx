@@ -48,8 +48,8 @@ export function InsightCharts({
             <MonthChart data={returns.months}>
               <Tooltip />
               <Legend />
-              <Bar dataKey="cancelled" name="Cancelled" stackId="lost" fill={CHART.revenue} stroke={CHART.surface} strokeWidth={2} />
-              <Bar dataKey="returned" name="Returned" stackId="lost" fill={CHART.expenses} stroke={CHART.surface} strokeWidth={2} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="cancelled" name="Cancelled" stackId="lost" fill={CHART.revenue} stroke={CHART.surface} strokeWidth={2} />
+              <Bar isAnimationActive={false} dataKey="returned" name="Returned" stackId="lost" fill={CHART.expenses} stroke={CHART.surface} strokeWidth={2} radius={BAR_RADIUS_TOP} />
             </MonthChart>
           )}
         </section>
@@ -62,8 +62,8 @@ export function InsightCharts({
             <MonthChart data={customers.months}>
               <Tooltip />
               <Legend />
-              <Bar dataKey="newCustomers" name="New" stackId="customers" fill={CHART.revenue} stroke={CHART.surface} strokeWidth={2} />
-              <Bar dataKey="returningCustomers" name="Returning" stackId="customers" fill={CHART.profit} stroke={CHART.surface} strokeWidth={2} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="newCustomers" name="New" stackId="customers" fill={CHART.revenue} stroke={CHART.surface} strokeWidth={2} />
+              <Bar isAnimationActive={false} dataKey="returningCustomers" name="Returning" stackId="customers" fill={CHART.profit} stroke={CHART.surface} strokeWidth={2} radius={BAR_RADIUS_TOP} />
             </MonthChart>
           )}
         </section>
@@ -75,7 +75,7 @@ export function InsightCharts({
           ) : (
             <MonthChart data={delivery.months}>
               <Tooltip formatter={(value: number) => formatDays(value)} />
-              <Bar dataKey="medianDays" name="Typical delivery" fill={CHART.revenue} radius={BAR_RADIUS_TOP} />
+              <Bar isAnimationActive={false} dataKey="medianDays" name="Typical delivery" fill={CHART.revenue} radius={BAR_RADIUS_TOP} />
             </MonthChart>
           )}
         </section>

@@ -33,6 +33,20 @@ export function SyncBlanxerButton() {
   const [result, setResult] = useState<string | null>(null)
 
   const running = useRef(false)
+  const adsRunning = useRef(false)
+
+  // Meta ad figures can take another 20 seconds, so they load behind the page
+  // after the orders are in. The route skips when they are under 6 hours old or
+  // Meta isn't set up, and then nothing is shown.
+  const syncAdsBehind = useCallback(async () => {
+    if (adsRunning.current) return
+    adsRunning.current = true
+    const ads = await syncMetaAds()
+    adsRunning.current = false
+    if (ads.length === 0) return
+    setResult((current) => [current, ...ads].filter(Boolean).join(', '))
+    router.refresh()
+  }, [router])
 
   const sync = useCallback(async () => {
     if (running.current) return
@@ -49,19 +63,17 @@ export function SyncBlanxerButton() {
         if (body.remaining) parts.push(`${body.remaining} still to do`)
         if (body.rawRemaining) parts.push(`${body.rawRemaining} full copies still to save`)
         if (body.errors?.length) parts.push(`${body.errors.length} failed`)
-        // Meta ad figures ride along. The route skips when they are under 6
-        // hours old or Meta isn't set up, and then nothing is shown.
-        parts.push(...(await syncMetaAds()))
         setResult(parts.join(', '))
         window.dispatchEvent(new Event(ORDERS_SYNCED_EVENT))
         router.refresh()
+        void syncAdsBehind()
       }
     } catch {
       setResult('Sync failed')
     }
     running.current = false
     setSyncing(false)
-  }, [router])
+  }, [router, syncAdsBehind])
 
   useEffect(() => {
     function syncIfDue() {
