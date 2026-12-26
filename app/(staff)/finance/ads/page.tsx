@@ -1,8 +1,6 @@
 import type { Metadata } from 'next'
-import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
-import { loadDailyMetrics } from '@/lib/metrics/dailyMetrics'
-import { loadAdDesigns, loadAdResults, loadAudience } from '@/lib/ads/loadAds'
+import { getAdDesigns, getAdResults, getAudience, getDailyMetrics } from '@/lib/reports/cachedReports'
 import { AdsReport } from './AdsReport'
 
 export const metadata: Metadata = { title: 'Ads & sales' }
@@ -12,11 +10,17 @@ export const dynamic = 'force-dynamic'
 export default async function AdsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   await requireUser()
   const { from, to } = await searchParams
-  const supabase = createServiceClient()
+
+  // Gender, age and designs come from migration 0022 and the next Meta sync.
+  // Without them the rest of the page still shows. Started now so it loads
+  // alongside the main figures.
+  const audienceLoad = Promise.all([getAudience(), getAdDesigns()])
+    .then(([audienceRows, adDesigns]) => ({ audienceRows, adDesigns }))
+    .catch(() => null)
 
   let loaded
   try {
-    loaded = await Promise.all([loadDailyMetrics(supabase), loadAdResults(supabase)])
+    loaded = await Promise.all([getDailyMetrics(), getAdResults()])
   } catch (error) {
     return (
       <div className="page space-y-6">
@@ -30,14 +34,6 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   }
   const [metricRows, adRows] = loaded
 
-  // Gender, age and designs come from migration 0022 and the next Meta sync.
-  // Without them the rest of the page still shows.
-  let audience = null
-  try {
-    const [audienceRows, adDesigns] = await Promise.all([loadAudience(supabase), loadAdDesigns(supabase)])
-    audience = { audienceRows, adDesigns }
-  } catch {
-    audience = null
-  }
+  const audience = await audienceLoad
   return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} from={from} to={to} />
 }

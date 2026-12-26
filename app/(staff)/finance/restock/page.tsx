@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
-import { loadRestock } from '@/lib/restock/loadRestock'
+import { loadRestockInfo } from '@/lib/restock/loadRestock'
 import { adConversationsByDesign, designSummaries } from '@/lib/restock/restock'
-import { loadAdDesigns, loadAdResults } from '@/lib/ads/loadAds'
+import { getAdDesigns, getAdResults, getRestockRows } from '@/lib/reports/cachedReports'
 import { addDays } from '@/lib/meta/syncAds'
 import { formatAmount, formatCount } from '@/lib/format'
 import { StatTile } from '../../StatTile'
@@ -27,9 +27,16 @@ export default async function RestockPage() {
   await requireUser()
   const supabase = createServiceClient()
 
+  // Boosts in the last 30 days, to show which designs ads are pushing now.
+  // Optional: the page works without them.
+  const adConversationsLoad = Promise.all([getAdResults(), getAdDesigns()])
+    .then(([results, designs]) => adConversationsByDesign(results, designs, addDays(nepalToday(), -29)))
+    .catch(() => new Map<string, number>())
+
   let restock
   try {
-    restock = await loadRestock(supabase)
+    const [rows, info] = await Promise.all([getRestockRows(), loadRestockInfo(supabase)])
+    restock = { rows, ...info }
   } catch (error) {
     return (
       <div className="page space-y-6">
@@ -41,16 +48,7 @@ export default async function RestockPage() {
     )
   }
 
-  // Boosts in the last 30 days, to show which designs ads are pushing now.
-  // Optional: the page works without them.
-  let adConversations = new Map<string, number>()
-  try {
-    const [results, designs] = await Promise.all([loadAdResults(supabase), loadAdDesigns(supabase)])
-    adConversations = adConversationsByDesign(results, designs, addDays(nepalToday(), -29))
-  } catch {
-    adConversations = new Map()
-  }
-
+  const adConversations = await adConversationsLoad
   const { rows, settings, stockReadAt } = restock
   const designs = designSummaries(rows, adConversations)
   const toOrder = rows.filter((row) => row.order_qty > 0)

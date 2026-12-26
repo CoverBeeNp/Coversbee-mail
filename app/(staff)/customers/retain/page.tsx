@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServiceClient } from '@/lib/supabase/server'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { getReportOrders } from '@/lib/reports/cachedReports'
 import { DEFAULT_RETAIN_DAYS, RETAIN_DAY_OPTIONS, lapsedCustomers } from '@/lib/customers/retain'
 import { formatAmount, formatDate } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
@@ -12,7 +13,6 @@ export const metadata: Metadata = { title: 'Retain Customer' }
 
 export const dynamic = 'force-dynamic'
 
-type OrderRow = { customer_id: string | null; status: string; created_at: string; total: number | null; delivery_charge: number | null }
 type CustomerRow = { id: string; name: string; phone: string | null; email: string | null; subscribed_to_marketing: boolean }
 
 function currentTime(): Date {
@@ -29,7 +29,7 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
   // and those customers are the ones most worth winning back.
   const service = createServiceClient()
   const [orders, customers] = await Promise.all([
-    fetchAllRows<OrderRow>(service, 'orders', 'id, customer_id, status:blanxer_status, created_at, total, delivery_charge', 'created_at'),
+    getReportOrders(),
     fetchAllRows<CustomerRow>(service, 'customers', 'id, name, phone, email, subscribed_to_marketing', 'created_at'),
   ])
 

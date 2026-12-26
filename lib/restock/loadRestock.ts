@@ -7,20 +7,23 @@ const COLUMNS =
 
 // Every variant with its stock, sales speed and suggested order (migration
 // 0023). Service-role only, so pass the service client.
-export async function loadRestock(supabase: SupabaseClient): Promise<{
-  rows: RestockRow[]
+export async function loadRestockRows(supabase: SupabaseClient): Promise<RestockRow[]> {
+  const raw = await fetchAllRows<Record<string, unknown>>(supabase, 'restock_suggestions', COLUMNS, 'variant_id', null)
+  return raw.map(toRestockRow)
+}
+
+// The weeks staff plan around, and when stock was last read from Blanxer.
+export async function loadRestockInfo(supabase: SupabaseClient): Promise<{
   settings: RestockSettings
   stockReadAt: string | null
 }> {
-  const [raw, settings, latest] = await Promise.all([
-    fetchAllRows<Record<string, unknown>>(supabase, 'restock_suggestions', COLUMNS, 'variant_id', null),
+  const [settings, latest] = await Promise.all([
     supabase.from('restock_settings').select('lead_weeks, cover_weeks, safety_weeks').eq('id', true).single(),
     supabase.from('raw_blanxer_products').select('fetched_at').order('fetched_at', { ascending: false }).limit(1).maybeSingle(),
   ])
   if (settings.error) throw new Error(`Failed to load restock settings: ${settings.error.message}`)
   if (latest.error) throw new Error(`Failed to load the stock read time: ${latest.error.message}`)
   return {
-    rows: raw.map(toRestockRow),
     settings: {
       lead_weeks: Number(settings.data.lead_weeks),
       cover_weeks: Number(settings.data.cover_weeks),

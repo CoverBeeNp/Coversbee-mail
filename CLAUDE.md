@@ -50,6 +50,8 @@ npm run build                         # production build
 
 **Data layers.** `docs/data-model.md` lists every table and view. Sources are saved whole in raw tables (`raw_blanxer_orders`), and `stg_*` views turn them into clean rows with each rule written once. Read a field a source already sends from its raw payload in a view rather than adding a column. Pages read totals from the report views rather than adding up every order: Today's month figures (`loadMonthToDate`) and the Data page's revenue, expenses, profit and units by month (`monthlyFromDaily`) come from `daily_metrics`, so months are Nepal months. Monthly statements still use `lib/analytics/monthly.ts`, because stored statements are frozen and new ones must be worked out the same way.
 
+**Saved report data.** The Data, Ads & sales, Restock, Retain Customer and Today pages read report rows through `lib/reports/cachedReports.ts`, which keeps them between page loads. Any new code that changes orders, expenses, stock or ad figures must call `expireReports` (`lib/reports/cacheTags.ts`), or pages show old numbers for up to 15 minutes. Bump `VERSION` there when a saved list's columns or meaning change. Call these only after `requireUser()`, and never keep customer names, phones or emails in them. Statements and the CSV read the database directly.
+
 ## Conventions
 
 - Path alias `@/*` maps to the repo root (see `tsconfig.json`).

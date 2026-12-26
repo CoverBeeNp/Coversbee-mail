@@ -35,7 +35,7 @@ export const DAILY_METRIC_COLUMNS = [
   'ad_meta_orders',
 ] as const satisfies readonly (keyof DailyMetricsRow)[]
 
-export type DailyMetricColumn = (typeof DAILY_METRIC_COLUMNS)[number]
+type DailyMetricColumn = (typeof DAILY_METRIC_COLUMNS)[number]
 export type DailyMetric = Pick<DailyMetricsRow, DailyMetricColumn>
 
 export async function loadDailyMetrics(supabase: SupabaseClient): Promise<DailyMetric[]> {
@@ -79,14 +79,10 @@ export function nepalMonthStart(now: Date): string {
   return `${today.slice(0, 7)}-01`
 }
 
-// Revenue, expenses and profit for the current Nepal month, read from
-// daily_metrics rather than from every order.
-export async function loadMonthToDate(supabase: SupabaseClient, now: Date): Promise<MonthFromDaily> {
+// Revenue, expenses and profit for the current Nepal month, from
+// daily_metrics rows rather than from every order.
+export function monthToDate(rows: DayForMonth[], now: Date): MonthFromDaily {
   const start = nepalMonthStart(now)
-  const { data, error } = await supabase
-    .from('daily_metrics')
-    .select('day, orders, cancelled_orders, returned_orders, revenue, expenses, units')
-    .gte('day', start)
-  if (error) throw new Error(`Failed to load daily_metrics: ${error.message}`)
-  return monthlyFromDaily((data ?? []) as DayForMonth[])[0] ?? { month: start.slice(0, 7), revenue: 0, expenses: 0, profit: 0, unitsSold: 0 }
+  const thisMonth = rows.filter((row) => String(row.day) >= start)
+  return monthlyFromDaily(thisMonth)[0] ?? { month: start.slice(0, 7), revenue: 0, expenses: 0, profit: 0, unitsSold: 0 }
 }

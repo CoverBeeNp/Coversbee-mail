@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
+import { expireReports } from '@/lib/reports/cacheTags'
 
 // The same limits as the restock_settings checks in migration 0023.
 const LIMITS = {
@@ -29,6 +30,7 @@ export async function saveRestockSettings(input: RestockSettingsInput): Promise<
     .update({ ...values, updated_at: new Date().toISOString() })
     .eq('id', true)
   if (error) return `Couldn't save: ${error.message}`
+  expireReports('stock')
   revalidatePath('/finance/restock')
   return null
 }

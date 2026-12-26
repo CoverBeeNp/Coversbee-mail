@@ -78,12 +78,17 @@ flowchart LR
 | `lib/blanxer`, `lib/meta` | Source clients and sync |
 | `lib/orders`, `lib/customers`, `lib/expenses`, `lib/statements` | App logic for each area |
 | `lib/metrics`, `lib/ads`, `lib/analytics` | Figures for the pages: daily metrics, ad insights, product and customer analysis |
+| `lib/reports` | Report data kept ready between page loads, and what drops it after a change |
 | `lib/supabase` | Supabase clients and `fetchAllRows` (reads past the 1,000-row limit) |
 | `lib/zoho` | Zoho Mail client and email templates |
 | `lib/database.types.ts` | Generated database types. Don't edit by hand. |
 | `supabase/migrations` | The schema, views and access rules: the source of truth for the database |
 | `supabase/tests` | Migration and view tests |
 | `docs/` | `data-model.md` (tables and views); `history/` (the original design spec) |
+
+## Hosting region
+
+The Supabase project is in Mumbai (`ap-south-1`), so `vercel.json` runs the app's functions in Mumbai too (`bom1`). Every page makes several trips to the database one after another, so keep the two together if either moves.
 
 ## Environment variables
 

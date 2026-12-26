@@ -12,6 +12,9 @@ export type TableOrView = keyof Database['public']['Tables'] | keyof Database['p
 // data would silently understate revenue, freeze wrong numbers into a monthly
 // statement.
 const PAGE_SIZE = 1000
+// Pages read at the same time after the first. Kept low, because each page of a
+// report view makes the database work the whole view out again.
+const PARALLEL_PAGES = 4
 
 export async function fetchAllRows<T>(
   supabase: SupabaseClient,
@@ -22,16 +25,23 @@ export async function fetchAllRows<T>(
   // is already unique, as in views that have no `id`.
   tiebreakColumn: string | null = 'id'
 ): Promise<T[]> {
-  const rows: T[] = []
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  async function readPage(offset: number): Promise<T[]> {
     let query = supabase.from(table).select(columns).order(orderColumn, { ascending: true })
     if (tiebreakColumn) query = query.order(tiebreakColumn, { ascending: true })
     const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
-
     if (error) throw new Error(`Failed to load ${table}: ${error.message}`)
-    const page = (data ?? []) as unknown as T[]
-    rows.push(...page)
-    if (page.length < PAGE_SIZE) break
+    return (data ?? []) as unknown as T[]
   }
-  return rows
+
+  const rows = await readPage(0)
+  if (rows.length < PAGE_SIZE) return rows
+
+  // More than one page: read the rest a few at a time, until one isn't full.
+  for (let offset = PAGE_SIZE; ; offset += PAGE_SIZE * PARALLEL_PAGES) {
+    const pages = await Promise.all(Array.from({ length: PARALLEL_PAGES }, (_, i) => readPage(offset + i * PAGE_SIZE)))
+    for (const page of pages) {
+      rows.push(...page)
+      if (page.length < PAGE_SIZE) return rows
+    }
+  }
 }

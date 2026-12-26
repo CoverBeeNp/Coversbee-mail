@@ -43,6 +43,7 @@ const from = vi.fn((table: string) => {
   throw new Error(`unexpected table ${table}`)
 })
 
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('@/lib/auth/requireUser', () => ({ requireUser: async () => ({ id: 'staff-1' }) }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceClient: () => ({ from }),

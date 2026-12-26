@@ -27,6 +27,7 @@ const del = vi.fn(() => ({ eq: deleteEq }))
 
 const from = vi.fn(() => ({ select, insert, update, delete: del }))
 
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('@/lib/auth/requireUser', () => ({ requireUser: async () => ({ id: 'staff-1' }) }))
 vi.mock('@/lib/supabase/server', () => ({
   createServiceClient: () => ({ from }),
