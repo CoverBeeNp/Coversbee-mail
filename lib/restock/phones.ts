@@ -4,7 +4,7 @@
 
 import { byUrgency, splitOption, type RestockRow } from './restock'
 
-const NO_PHONE = 'No phone given'
+export const NO_PHONE = 'No phone given'
 
 const SUFFIX: Record<string, string> = { promax: 'Pro Max', pro: 'Pro', plus: 'Plus', mini: 'Mini', max: 'Max', ultra: 'Ultra', fe: 'FE', e: 'e', regular: '' }
 const PART = /^(s?\d+|xr|xs|x)(promax|pro|plus|mini|max|ultra|fe|e|regular)?$/
@@ -57,7 +57,7 @@ export type PhoneStock = {
 }
 
 // "SIlicon" and "Silicon" are one design typed two ways.
-function designName(name: string | null): string {
+export function designName(name: string | null): string {
   const text = name?.trim() || 'Unnamed product'
   return /^[A-Z]{2}[a-z]/.test(text) ? text[0] + text[1].toLowerCase() + text.slice(2) : text
 }

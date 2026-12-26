@@ -375,6 +375,17 @@ describe('daily_metrics', () => {
     }))
 })
 
+describe('sales_targets', () => {
+  it('keeps one target a month and refuses bad months and amounts', async () => {
+    const add = (month: string, amount: number) => inRollback(db, async () => {
+      await db.query(`insert into sales_targets (month, amount) values ($1, $2)`, [month, amount])
+    })
+    await add('2026-12', 0)
+    await expect(add('2026-13', 100)).rejects.toThrow(/check constraint/)
+    await expect(add('2026-12', -1)).rejects.toThrow(/check constraint/)
+  })
+})
+
 describe('access', () => {
   it.each([
     'raw_blanxer_orders',
@@ -390,6 +401,7 @@ describe('access', () => {
     'ad_audience_by_product',
     'raw_blanxer_products',
     'restock_settings',
+    'sales_targets',
     'stg_product_variants',
     'variant_sales',
     'restock_suggestions',

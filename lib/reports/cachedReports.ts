@@ -20,7 +20,7 @@ const REPORT_MAX_AGE_SECONDS = 15 * 60
 
 // Change this when a saved list gains, loses or redefines a column: saved
 // copies outlive a deployment.
-const VERSION = 'v1'
+const VERSION = 'v2'
 
 function savedRows<T>(name: string, sources: ReportSource[], load: () => Promise<T[]>): () => Promise<T[]> {
   const read = unstable_cache(
