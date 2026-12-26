@@ -4,15 +4,11 @@ import { notFound } from 'next/navigation'
 import { getStatement } from '@/lib/statements/statements'
 import { DeleteStatementButton } from './DeleteStatementButton'
 import { PrintButton } from './PrintButton'
-import { formatAmount, formatDate, formatPercent } from '@/lib/format'
+import { gapText } from '../gapText'
+import { formatAmount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../../ExportCsvButton'
 import { StatTile, signedTone } from '../../../StatTile'
-
-function formatMonthLabel(month: string): string {
-  const [year, monthNum] = month.split('-').map(Number)
-  return new Date(Date.UTC(year, monthNum - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
 
 function deltaLabel(current: number, previous: number | null): string | null {
   if (previous === null) return null
@@ -24,7 +20,7 @@ function deltaLabel(current: number, previous: number | null): string | null {
 
 export async function generateMetadata({ params }: { params: Promise<{ month: string }> }): Promise<Metadata> {
   const { month } = await params
-  return { title: /^\d{4}-\d{2}/.test(month) ? `${formatMonthLabel(month)} statement` : 'Statement' }
+  return { title: /^\d{4}-\d{2}/.test(month) ? `${formatMonthLong(month)} statement` : 'Statement' }
 }
 
 export default async function StatementDetailPage({ params }: { params: Promise<{ month: string }> }) {
@@ -35,6 +31,8 @@ export default async function StatementDetailPage({ params }: { params: Promise<
   const revenueDelta = deltaLabel(statement.revenue, statement.prevMonthRevenue)
   const profitDelta = deltaLabel(statement.profit, statement.prevMonthProfit)
 
+  const change = statement.openingBalance === null ? null : statement.closingBalance - statement.openingBalance
+
   const csv = toCsv(
     ['Section', 'Name', 'Value'],
     [
@@ -44,6 +42,7 @@ export default async function StatementDetailPage({ params }: { params: Promise<
       ['Summary', 'Margin %', statement.marginPercent],
       ['Summary', 'Opening balance', statement.openingBalance ?? ''],
       ['Summary', 'Closing balance', statement.closingBalance],
+      ['Summary', 'Change in balance', change ?? ''],
       ...statement.categoryBreakdown.map((row) => ['Expense category', row.categoryName, row.total]),
       ...statement.topProducts.map((row) => ['Top product', row.name, row.revenue]),
       ...statement.topColors.map((row) => ['Top color', row.color, row.revenue]),
@@ -63,8 +62,8 @@ export default async function StatementDetailPage({ params }: { params: Promise<
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="mb-1 text-2xl font-bold text-ink">{formatMonthLabel(statement.month)}</h1>
-          <p className="text-sm text-muted">Generated {formatDate(statement.generatedAt)} — figures locked at generation time.</p>
+          <h1 className="mb-1 text-2xl font-bold text-ink">{formatMonthLong(statement.month)}</h1>
+          <p className="text-sm text-muted">Generated {formatDate(statement.generatedAt)}. The figures are locked as they were that day.</p>
         </div>
         <div className="flex gap-2 print:hidden">
           <ExportCsvButton filename={`statement-${statement.month}.csv`} csv={csv} />
@@ -82,27 +81,22 @@ export default async function StatementDetailPage({ params }: { params: Promise<
 
       <section className="card">
         <h2 className="mb-4 font-semibold">Bank balance</h2>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <div>
-            <p className="text-sm text-muted">Opening</p>
-            <p className="mt-1 text-xl font-bold tabular-nums">
-              {statement.openingBalance === null ? 'Not available' : formatAmount(statement.openingBalance)}
-            </p>
-          </div>
-          <div>
-            <p className="text-sm text-muted">Closing</p>
-            <p className="mt-1 text-xl font-bold tabular-nums">{formatAmount(statement.closingBalance)}</p>
-          </div>
-          <div>
-            <p className="text-sm text-muted">As of</p>
-            <p className="mt-1 text-xl font-bold tabular-nums">{formatDate(statement.balanceAsOf)}</p>
-          </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {[
+            { label: 'Start of month', value: statement.openingBalance },
+            { label: 'End of month', value: statement.closingBalance },
+            { label: 'Change', value: change },
+            { label: 'Revenue less expenses', value: statement.profit },
+          ].map(({ label, value }) => (
+            <div key={label}>
+              <p className="text-sm text-muted">{label}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{value === null ? 'Not entered' : formatRupees(value)}</p>
+            </div>
+          ))}
         </div>
-        {statement.openingBalance === null && (
-          <p className="mt-3 text-xs text-muted">
-            Opening balance wasn&apos;t recorded when this statement was generated.
-          </p>
-        )}
+        <p className="mt-3 text-sm text-muted">
+          {change === null ? 'Enter the balance for the month before to see the change.' : Math.round(change - statement.profit) === 0 ? 'The bank agrees with our data to the rupee.' : `${gapText(change - statement.profit)} than our data says.`}
+        </p>
       </section>
 
       <section className="card">

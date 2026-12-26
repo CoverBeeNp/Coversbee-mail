@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/auth/requireUser'
-import { getAdDesigns, getAdResults, getAudience, getDailyMetrics } from '@/lib/reports/cachedReports'
+import { getAdDesigns, getAdResults, getAudience, getDailyMetrics, getLineFacts } from '@/lib/reports/cachedReports'
 import { AdsReport } from './AdsReport'
 
 export const metadata: Metadata = { title: 'Ads & sales' }
@@ -18,6 +18,9 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
     .then(([audienceRows, adDesigns]) => ({ audienceRows, adDesigns }))
     .catch(() => null)
 
+  // Units sold per design, to show beside what was spent on it.
+  const linesLoad = getLineFacts().catch(() => null)
+
   let loaded
   try {
     loaded = await Promise.all([getDailyMetrics(), getAdResults()])
@@ -34,6 +37,6 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   }
   const [metricRows, adRows] = loaded
 
-  const audience = await audienceLoad
-  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} from={from} to={to} />
+  const [audience, lines] = await Promise.all([audienceLoad, linesLoad])
+  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} from={from} to={to} />
 }

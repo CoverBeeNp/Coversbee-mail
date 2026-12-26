@@ -1,21 +1,15 @@
 import type { MonthlySummary } from '@/lib/analytics/monthly'
 import { profitMarginPercent } from '@/lib/analytics/margin'
-import { formatAmount, formatPercent } from '@/lib/format'
+import Link from 'next/link'
+import { changePercent, type PeriodTotals, type Range } from '@/lib/analytics/periodCompare'
+import type { StockValue } from '@/lib/restock/phones'
+import { formatCount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
 import { StatTile, signedTone } from '../StatTile'
-
-function formatMonthLabel(month: string): string {
-  const [year, monthNum] = month.split('-').map(Number)
-  return new Date(Date.UTC(year, monthNum - 1, 1)).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-}
 
 function formatRangeLabel(monthly: MonthlySummary[], hasFilter: boolean): string {
   if (!hasFilter) return 'All time'
-  if (monthly.length === 1) return formatMonthLabel(monthly[0].month)
-  return `${formatMonthLabel(monthly[0].month)} to ${formatMonthLabel(monthly[monthly.length - 1].month)}`
+  if (monthly.length === 1) return formatMonthLong(monthly[0].month)
+  return `${formatMonthLong(monthly[0].month)} to ${formatMonthLong(monthly[monthly.length - 1].month)}`
 }
 
 // Tiles always sum across whatever range of months was passed in — "All
@@ -23,21 +17,37 @@ function formatRangeLabel(monthly: MonthlySummary[], hasFilter: boolean): string
 // way "This year" sums just that year, rather than singling out the latest
 // month, which would misleadingly look like a snapshot of "now" instead of
 // the totals for the selected range.
-export type InsightTile = {
-  label: string
-  value: string
-  note?: string
-  tone?: 'plain' | 'negative'
+export type InsightGroup = {
+  title: string
+  rows: { label: string; value: string; negative?: boolean; href?: string }[]
+}
+
+type Previous = PeriodTotals & { range: Range }
+
+// "12% more than Nov 1 to Nov 25". Nothing when there was nothing then.
+function changeNote(current: number, before: number): string | null {
+  const change = changePercent(current, before)
+  if (change === null) return null
+  const size = Math.abs(change) >= 10 ? Math.round(Math.abs(change)) : Number(Math.abs(change).toFixed(1))
+  return size === 0 ? 'About the same as before' : `${size}% ${change > 0 ? 'more' : 'less'} than before`
 }
 
 export function KpiTiles({
   monthly,
   hasFilter,
-  insights,
+  groups,
+  margin: productMargin,
+  previous,
+  stock,
 }: {
   monthly: MonthlySummary[]
   hasFilter: boolean
-  insights: InsightTile[]
+  groups: InsightGroup[]
+  margin: { marginPercent: number | null; costKnownPercent: number }
+  // The same length of time just before the picked dates.
+  previous: Previous | null
+  // As of now, whatever dates are picked. Null when stock could not be read.
+  stock: StockValue | null
 }) {
   if (monthly.length === 0) {
     return (
@@ -58,16 +68,38 @@ export function KpiTiles({
 
   return (
     <div>
-      <p className="mb-3 text-sm text-muted">{formatRangeLabel(monthly, hasFilter)}</p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Revenue" value={formatAmount(summary.revenue)} />
-        <StatTile label="Expenses" value={formatAmount(summary.expenses)} />
-        <StatTile label="Profit" value={formatAmount(summary.profit)} tone={signedTone(summary.profit)} />
-        <StatTile label="Margin" value={formatPercent(margin)} tone={signedTone(margin)} />
+      <p className="mb-3 text-sm text-muted">
+        {formatRangeLabel(monthly, hasFilter)}
+        {previous && `, compared with ${formatDate(previous.range.from)} to ${formatDate(previous.range.to)}`}
+      </p>
+      <div className="grid grid-cols-2 gap-3 max-lg:[&>:first-child]:col-span-2 lg:grid-cols-5">
+        <StatTile label="Revenue" value={formatRupees(summary.revenue)} note={previous && changeNote(summary.revenue, previous.revenue)} />
+        <StatTile label="Expenses" value={formatRupees(summary.expenses)} note={summary.expenses === 0 ? 'None entered for these dates' : previous && changeNote(summary.expenses, previous.expenses)} />
+        <StatTile label="Profit" value={formatRupees(summary.profit)} tone={signedTone(summary.profit)} note={summary.expenses === 0 ? 'Before any expenses' : previous ? `${formatRupees(previous.profit)} before` : summary.revenue > 0 ? `${formatPercent(margin)} of revenue` : null} />
+        <StatTile
+          label="Kept from each Rs 100 sold"
+          value={productMargin.marginPercent === null ? '—' : `Rs ${Math.round(productMargin.marginPercent)}`}
+          note={productMargin.marginPercent === null ? 'No product costs entered' : `After paying for the case, before ads, salaries and other expenses. Cost known for ${Math.round(productMargin.costKnownPercent)}% of sales`}
+        />
+        <StatTile
+          label="Stock on hand, at cost"
+          value={stock ? formatRupees(Math.round(stock.cost)) : '—'}
+          note={stock ? `${formatCount(stock.units)} units today${stock.unitsWithoutCost > 0 ? `, ${formatCount(stock.unitsWithoutCost)} with no cost in Blanxer` : ''}` : "Couldn't read stock"}
+        />
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9">
-        {insights.map((tile) => (
-          <StatTile key={tile.label} size="small" {...tile} />
+      <div className="mt-3 grid gap-3 md:grid-cols-3">
+        {groups.map((group) => (
+          <section key={group.title} className="rounded-xl border border-line bg-surface px-5 py-4">
+            <h2 className="font-semibold text-ink">{group.title}</h2>
+            <dl className="mt-2 space-y-1.5 text-sm">
+              {group.rows.map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted">{row.label}</dt>
+                  <dd className={`font-semibold tabular-nums ${row.negative ? 'text-negative' : 'text-ink'}`}>{row.href ? <Link href={row.href} className="underline-offset-2 hover:underline">{row.value}</Link> : row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ))}
       </div>
     </div>

@@ -88,7 +88,7 @@ export function SyncBlanxerButton() {
   }, [sync])
 
   return (
-    <div className="space-y-1">
+    <div className="grid gap-1">
       <button
         onClick={sync}
         disabled={syncing}
@@ -98,9 +98,9 @@ export function SyncBlanxerButton() {
           <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9" />
           <path d="M13.5 2v3h-3" />
         </svg>
-        {syncing ? 'Syncing…' : 'Sync from Blanxer'}
+        {syncing ? 'Syncing…' : <span>Sync<span className="max-md:sr-only"> from Blanxer</span></span>}
       </button>
-      {result && <p className="hidden px-1 text-[11px] leading-tight text-white/50 md:block">{result}</p>}
+      <p role="status" className="px-1 text-xs leading-snug text-white/65 empty:hidden max-md:absolute max-md:inset-x-0 max-md:top-full max-md:bg-ink max-md:px-4 max-md:pb-2">{result}</p>
     </div>
   )
 }

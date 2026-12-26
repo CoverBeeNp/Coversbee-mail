@@ -1,25 +1,18 @@
 import { BankBalanceCard } from './BankBalanceCard'
 import { DateRangeFilter } from './DateRangeFilter'
 
-export function DashboardTopBar({
-  from,
-  to,
-  bankBalance,
-}: {
-  from?: string
-  to?: string
-  bankBalance: number
-}) {
+export function DashboardTopBar({ from, to, bankBalance }: { from?: string; to?: string; bankBalance: number }) {
   return (
-    <div className="card flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-      <BankBalanceCard amount={bankBalance} />
-      <div className="flex flex-col gap-4 lg:min-w-[480px]">
-        <DateRangeFilter from={from} to={to} />
-        {/* Every day since the first order, whatever range is picked above. */}
-        <a href="/api/data/daily-metrics" className="btn-outline self-start" download>
-          Download daily figures (CSV)
-        </a>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold text-ink">Data</h1>
+        <BankBalanceCard amount={bankBalance} />
       </div>
-    </div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <DateRangeFilter from={from} to={to} />
+        {/* Every day since the first order, whatever range is picked. */}
+        <a href="/api/data/daily-metrics" className="btn-outline" download>Download daily figures (CSV)</a>
+      </div>
+    </>
   )
 }

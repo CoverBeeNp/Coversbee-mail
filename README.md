@@ -10,7 +10,7 @@ An internal tool for CoversBee staff. It keeps every Blanxer order and its custo
 - **Orders and customers:** every Blanxer order, with status emails (received → dispatched → out for delivery → delivered, or cancelled) sent from the store's Zoho mailbox. Every send is logged, and a failed one can be retried from the Email log. Retain Customer lists people who haven't ordered in a while.
 - **Data (Finance):** revenue, expenses, profit and margin for any date range; returns, new and returning customers, delivery speed, seasonality, top products, colours and device models; a daily figures CSV.
 - **Ads & sales:** Instagram boost spend (USD) next to sales: cost per conversation, sales per $1, the path from views to orders, higher- and lower-spend weeks compared, every boost, and a monthly table.
-- **Expenses and statements:** expense tracking, orders made outside Blanxer, a staff-entered bank balance, and locked monthly statements to print or export.
+- **Expenses and statements:** expense tracking, orders made outside Blanxer, and a bank balance for each month end, compared with the sales and expenses recorded, with locked monthly statements to print or export.
 
 Staff sign in with a Supabase account. There's no public signup, and every page and API route needs a login except the customer unsubscribe link, password reset and the scheduled sync routes (which check a secret instead).
 

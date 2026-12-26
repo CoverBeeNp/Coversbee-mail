@@ -14,6 +14,10 @@ type SentEmail = { orderId: string; template: string }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+export function isRecentForEmail(createdAt: string, now: Date): boolean {
+  return now.getTime() - new Date(createdAt).getTime() <= UNSENT_EMAIL_DAYS * DAY_MS
+}
+
 export function ordersMissingEmail(orders: OrderForEmailCheck[], sent: SentEmail[]): string[] {
   const sentKeys = new Set(sent.map((email) => `${email.orderId}:${email.template}`))
   return orders

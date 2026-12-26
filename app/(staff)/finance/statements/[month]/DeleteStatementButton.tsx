@@ -9,7 +9,7 @@ export function DeleteStatementButton({ month }: { month: string }) {
   const [pending, setPending] = useState(false)
 
   async function handleClick() {
-    if (!confirm(`Delete the statement for ${month}? You can regenerate it afterwards from current data.`)) return
+    if (!confirm(`Delete the statement for ${month}? This removes its month-end balance too. You can save the month again afterwards, with current figures.`)) return
     setPending(true)
     await deleteStatement(month)
     router.push('/finance/statements')

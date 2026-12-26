@@ -73,10 +73,25 @@ export function monthlyFromDaily(rows: DayForMonth[]): MonthFromDaily[] {
   return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
 }
 
+export function nepalToday(now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+// The same figures day by day, for ranges too short to show by month. `month`
+// holds the whole date, and quiet days stay in so the days are evenly spaced.
+export function dailySummaries(rows: DayForMonth[]): MonthFromDaily[] {
+  return rows
+    .map((row) => {
+      const revenue = Number(row.revenue ?? 0)
+      const expenses = Number(row.expenses ?? 0)
+      return { month: String(row.day).slice(0, 10), revenue, expenses, profit: revenue - expenses, unitsSold: Number(row.units ?? 0) }
+    })
+    .sort((a, b) => a.month.localeCompare(b.month))
+}
+
 // The first day of the current month in Nepal, as YYYY-MM-DD.
 export function nepalMonthStart(now: Date): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-  return `${today.slice(0, 7)}-01`
+  return `${nepalToday(now).slice(0, 7)}-01`
 }
 
 // Revenue, expenses and profit for the current Nepal month, from

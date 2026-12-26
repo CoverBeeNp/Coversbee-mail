@@ -9,7 +9,8 @@ import { productPerformance, type ProductPerformance } from '@/lib/analytics/pro
 import { colorPerformance, type ColorPerformance } from '@/lib/analytics/colorPerformance'
 import { deviceModelPerformance, type DeviceModelPerformance } from '@/lib/analytics/deviceModels'
 import { expenseBreakdown, type ExpenseBreakdownRow } from '@/lib/analytics/expenseBreakdown'
-import { previousMonthKey } from './monthKey'
+import { nepalToday } from '@/lib/metrics/dailyMetrics'
+import { lastDayOf, nextMonthKey, previousMonthKey } from './monthKey'
 
 export type StatementSummary = {
   month: string
@@ -17,6 +18,8 @@ export type StatementSummary = {
   expenses: number
   profit: number
   marginPercent: number
+  closingBalance: number
+  returnAmount: number
   generatedAt: string
 }
 
@@ -24,19 +27,11 @@ export type MonthlyStatement = StatementSummary & {
   prevMonthRevenue: number | null
   prevMonthProfit: number | null
   openingBalance: number | null
-  closingBalance: number
   balanceAsOf: string
-  returnAmount: number
   categoryBreakdown: ExpenseBreakdownRow[]
   topProducts: ProductPerformance[]
   topColors: ColorPerformance[]
   topDeviceModels: DeviceModelPerformance[]
-}
-
-export type GenerateStatementInput = {
-  openingBalance: number
-  closingBalance: number
-  returnAmount: number
 }
 
 type StatementRow = {
@@ -79,7 +74,7 @@ function fromRow(row: StatementRow): MonthlyStatement {
   }
 }
 
-const SUMMARY_COLUMNS = 'month, revenue, expenses, profit, margin_percent, generated_at'
+const SUMMARY_COLUMNS = 'month, revenue, expenses, profit, margin_percent, closing_balance, return_amount, generated_at'
 const FULL_COLUMNS =
   'month, revenue, expenses, profit, margin_percent, prev_month_revenue, prev_month_profit, opening_balance, closing_balance, balance_as_of, return_amount, category_breakdown, top_products, top_colors, top_device_models, generated_at'
 
@@ -94,6 +89,8 @@ export async function listStatements(): Promise<StatementSummary[]> {
     expenses: row.expenses,
     profit: row.profit,
     marginPercent: row.margin_percent,
+    closingBalance: row.closing_balance,
+    returnAmount: row.return_amount,
     generatedAt: row.generated_at,
   }))
 }
@@ -122,22 +119,41 @@ type OrderRow = {
 }
 type ExpenseRow = { amount: number; expense_date: string; category: { name: string } | null }
 
-export async function generateStatement(month: string, input: GenerateStatementInput): Promise<MonthlyStatement> {
+// Saves the bank balance at the end of a month. The first time, it also locks
+// that month's statement. After that only the balance changes: the statement's
+// own figures stay as they were. Returns a message for staff, or null when saved.
+export async function saveMonthEndBalance(month: string, balance: number, returnAmount = 0): Promise<string | null> {
   await requireUser()
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return 'Pick a month.'
+  if (month >= nepalToday(new Date()).slice(0, 7)) return "That month hasn't ended yet."
+  if (typeof balance !== 'number' || !Number.isFinite(balance)) return 'Enter the balance as a number.'
+  if (typeof returnAmount !== 'number' || !Number.isFinite(returnAmount) || returnAmount < 0) return "The return amount can't be below zero."
+
   const supabase = createServiceClient()
+  const { data: updated, error } = await supabase.from('monthly_statements').update({ closing_balance: balance }).eq('month', month).select('month')
+  if (error) return `Couldn't save: ${error.message}`
+  if (updated.length === 0) await createStatement(supabase, month, balance, returnAmount)
 
-  const { data: existing, error: existingError } = await supabase
+  // The next month starts from this balance.
+  const { error: nextError } = await supabase.from('monthly_statements').update({ opening_balance: balance }).eq('month', nextMonthKey(month))
+  return nextError ? `Saved, but the next month's opening balance wasn't updated: ${nextError.message}` : null
+}
+
+async function createStatement(supabase: ReturnType<typeof createServiceClient>, month: string, closingBalance: number, returnAmount: number): Promise<void> {
+  const { data: before, error: beforeError } = await supabase
     .from('monthly_statements')
-    .select('id')
-    .eq('month', month)
+    .select('closing_balance')
+    .eq('month', previousMonthKey(month))
     .maybeSingle()
-  if (existingError) throw existingError
-  if (existing) throw new Error(`A statement for ${month} already exists`)
+  if (beforeError) throw beforeError
 
-  const [allOrders, allExpenses] = await Promise.all([
+  const [loadedOrders, allExpenses] = await Promise.all([
     fetchAllRows<OrderRow>(supabase, 'orders', 'status:blanxer_status, total, delivery_charge, created_at, parsed_items', 'created_at'),
     fetchAllRows<ExpenseRow>(supabase, 'expenses', 'amount, expense_date, category:expense_categories(name)', 'expense_date'),
   ])
+
+  // By Nepal day, as daily_metrics counts, so a statement agrees with the Data page.
+  const allOrders = loadedOrders.map((o) => ({ ...o, created_at: nepalToday(new Date(o.created_at)) }))
 
   const monthly = monthlySummary(
     // Delivery charge is money collected on the customer's behalf for the
@@ -152,14 +168,11 @@ export async function generateStatement(month: string, input: GenerateStatementI
     allExpenses.map((e) => ({ amount: e.amount, expenseDate: e.expense_date }))
   )
   const current = monthly.find((m) => m.month === month)
-  if (!current && input.returnAmount <= 0) {
-    throw new Error(`No orders or expenses recorded for ${month} — nothing to summarize`)
-  }
   const revenue = current?.revenue ?? 0
   // Offer/return amounts aren't logged as regular expenses, so staff can
   // fold one in by hand at generation time — it's added on top of whatever
   // the expenses table already recorded for the month.
-  const expenses = (current?.expenses ?? 0) + input.returnAmount
+  const expenses = (current?.expenses ?? 0) + returnAmount
   const profit = revenue - expenses
 
   const previous = monthly.find((m) => m.month === previousMonthKey(month))
@@ -173,15 +186,15 @@ export async function generateStatement(month: string, input: GenerateStatementI
   const categoryBreakdown = expenseBreakdown(
     monthExpenses.map((e) => ({ categoryName: e.category?.name ?? 'Uncategorized', amount: e.amount }))
   )
-  if (input.returnAmount > 0) {
-    categoryBreakdown.push({ categoryName: 'Offer/return adjustment', total: input.returnAmount })
+  if (returnAmount > 0) {
+    categoryBreakdown.push({ categoryName: 'Offer/return adjustment', total: returnAmount })
     categoryBreakdown.sort((a, b) => b.total - a.total)
   }
   const topProducts = productPerformance(monthOrders).slice(0, 5)
   const topColors = colorPerformance(monthOrders).slice(0, 5)
   const topDeviceModels = deviceModelPerformance(monthOrders).slice(0, 5)
 
-  const { data: inserted, error: insertError } = await supabase
+  const { error: insertError } = await supabase
     .from('monthly_statements')
     .insert({
       month,
@@ -191,18 +204,14 @@ export async function generateStatement(month: string, input: GenerateStatementI
       margin_percent: marginPercent,
       prev_month_revenue: previous?.revenue ?? null,
       prev_month_profit: previous?.profit ?? null,
-      opening_balance: input.openingBalance,
-      closing_balance: input.closingBalance,
-      balance_as_of: new Date().toISOString(),
-      return_amount: input.returnAmount,
+      opening_balance: before?.closing_balance ?? null,
+      closing_balance: closingBalance,
+      balance_as_of: `${lastDayOf(month)}T12:00:00Z`,
+      return_amount: returnAmount,
       category_breakdown: categoryBreakdown,
       top_products: topProducts,
       top_colors: topColors,
       top_device_models: topDeviceModels,
     })
-    .select(FULL_COLUMNS)
-    .single()
   if (insertError) throw insertError
-
-  return fromRow(inserted as unknown as StatementRow)
 }

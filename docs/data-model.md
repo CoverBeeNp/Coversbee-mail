@@ -20,7 +20,7 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 
 | Table | One row per | Notes |
 | --- | --- | --- |
-| `raw_blanxer_orders` | Blanxer order | Full order detail in `payload`. Saved on every sync, and older orders are filled in after real changes (`lib/blanxer/sync.ts`). Holds customer details: service role only |
+| `raw_blanxer_orders` | Blanxer order | Full order detail in `payload`. Saved on every sync, and older orders are filled in after real changes (`lib/blanxer/sync.ts`). Holds customer details: service role only. `cod_to_collect` and `payment_status` are not reliable: the courier's payments aren't updated in Blanxer |
 | `raw_blanxer_products` | Blanxer product | The product as listed by `GET /product/:store_id`, read on every Blanxer sync (`lib/blanxer/products.ts`). Each variant's stock on hand is `payload -> variants[] -> quantity`; the product-level `quantity` is sometimes 0 when variants have stock, so it isn't used. One read shares one `fetched_at`, and views use only the latest read |
 | `raw_meta_ad_insights` | Boost (Meta ad) and day | Meta's figures as returned, in the ad account's time zone and currency (`lib/meta/syncAds.ts`). The first sync reads from 2025, later ones re-read the last 28 days, which Meta can still revise |
 | `meta_ad_accounts` | Ad account | Its currency and time zone, how far figures are settled (`settled_through`, and `audience_settled_through` for the age and gender split), and when they were last read. Instagram boosts and CoversBee Ads bill to different accounts, so there can be several |
@@ -70,9 +70,9 @@ Reading `daily_metrics`:
 | `customers` | Customers matched by Blanxer id, then phone, then email |
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
-| `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1), edited on the Restock page |
+| `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1). The page shows them but has no form: change them in the Supabase dashboard |
 | `bank_balance` | One row: the balance staff last entered |
-| `monthly_statements` | Frozen monthly P&L snapshots. Never recomputed |
+| `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, locked when it was first saved and never recomputed. `lib/statements/ledger.ts` compares the change in balance with `daily_metrics` |
 | `blanxer_sync_state` | One row: when the last complete sync ran |
 | `zoho_oauth_state`, `system_status` | One row each: Zoho token and connection status |
 | `test_recipients` | Addresses allowed to receive test emails |

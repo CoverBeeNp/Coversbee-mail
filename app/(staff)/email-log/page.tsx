@@ -1,6 +1,11 @@
 'use client'
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
+import { openFailures } from '@/lib/orders/failedEmails'
+import { formatNepalTime } from '@/lib/format'
+import { ORDER_STATUS_LABEL, type OrderStatus } from '@/lib/types'
 
 type EmailLogRow = {
   id: string
@@ -9,18 +14,17 @@ type EmailLogRow = {
   template_used: string
   status: 'sent' | 'failed'
   error_message: string | null
+  order_id: string | null
+  customers: { name: string | null } | null
+  orders: { blanxer_order_number: string | null } | null
 }
 
 const PAGE_SIZE = 200
 
-function formatSentAt(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
-}
-
 export default function EmailLogPage() {
+  const router = useRouter()
+  const failedOnly = useSearchParams().get('show') === 'failed'
+  const [loaded, setLoaded] = useState(false)
   const [rows, setRows] = useState<EmailLogRow[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [retrying, setRetrying] = useState<string | null>(null)
@@ -30,7 +34,7 @@ export default function EmailLogPage() {
     const supabase = createBrowserClient()
     const { data, error } = await supabase
       .from('email_log')
-      .select('id, sent_at, type, template_used, status, error_message')
+      .select('id, sent_at, type, template_used, status, error_message, order_id, customers(name), orders(blanxer_order_number)')
       .order('sent_at', { ascending: false })
       .limit(PAGE_SIZE)
     if (error) {
@@ -38,7 +42,8 @@ export default function EmailLogPage() {
       return
     }
     setLoadError(null)
-    setRows((data ?? []) as EmailLogRow[])
+    setRows((data ?? []) as unknown as EmailLogRow[])
+    setLoaded(true)
   }
 
   useEffect(() => {
@@ -60,40 +65,60 @@ export default function EmailLogPage() {
     }
     setRetrying(null)
     await load()
+    // Today counts failed emails, so drop its kept copy.
+    router.refresh()
   }
+
+  const toFix = openFailures(rows.filter((row) => row.type === 'transactional'))
+  const toFixIds = new Set(toFix.map((row) => row.id))
+  const shown = failedOnly ? toFix : rows
 
   return (
     <div className="page">
-      <h1 className="text-2xl font-bold text-ink">Send history</h1>
-      <p className="mb-6 text-sm text-muted">Most recent {PAGE_SIZE} sends.</p>
+      <h1 className="text-2xl font-bold text-ink">Email log</h1>
+      <p className="mt-1 text-sm text-muted">The latest {PAGE_SIZE} emails sent to customers.</p>
+      <div className="segments my-5" role="group" aria-label="Which emails to show">
+        <Link replace href="/email-log" aria-current={!failedOnly} className={`segment ${failedOnly ? '' : 'segment-on'}`}>All emails</Link>
+        <Link replace href="/email-log?show=failed" aria-current={failedOnly} className={`segment ${failedOnly ? 'segment-on' : ''}`}>
+          To fix{loaded ? ` (${toFix.length})` : ''}
+        </Link>
+      </div>
       {loadError && <p role="alert" className="alert-error mb-4">{loadError}</p>}
       {retryError && <p role="alert" className="alert-error mb-4">{retryError}</p>}
 
-      {rows.length > 0 ? (
+      {shown.length > 0 ? (
         <div className="table-shell">
           <table>
             <thead>
               <tr>
-                <th>Sent at</th>
-                <th>Type</th>
-                <th>Template</th>
-                <th>Status</th>
-                <th>Error</th>
-                <th></th>
+                <th className="max-md:hidden">Sent</th>
+                <th>Order</th>
+                <th className="max-md:hidden">Customer</th>
+                <th>Email</th>
+                <th>Result</th>
+                <th><span className="sr-only">Retry</span></th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <tr key={r.id}>
-                  <td className="whitespace-nowrap text-ink-soft">{formatSentAt(r.sent_at)}</td>
-                  <td className="text-ink-soft">{r.type}</td>
-                  <td className="text-ink-soft">{r.template_used}</td>
-                  <td>
-                    <span className={r.status === 'sent' ? 'badge-success' : 'badge-danger'}>{r.status}</span>
+                  <td className="whitespace-nowrap text-ink-soft max-md:hidden">{formatNepalTime(r.sent_at)}</td>
+                  <td>{r.orders ? <Link className="text-link" href={`/orders/${r.order_id}`}>#{r.orders.blanxer_order_number}</Link> : '—'}</td>
+                  <td className="text-ink-soft max-md:hidden">{r.customers?.name ?? '—'}</td>
+                  <td className="text-ink-soft">{r.type === 'marketing' ? `Campaign: ${r.template_used}` : (ORDER_STATUS_LABEL[r.template_used as OrderStatus] ?? r.template_used)}
+                    <span className="mt-0.5 block text-xs text-muted md:hidden">{r.customers?.name}</span>
+                    <span className="block text-xs text-muted md:hidden">{formatNepalTime(r.sent_at)}</span>
                   </td>
-                  <td className="max-w-xs text-negative">{r.error_message}</td>
+                  <td className="md:min-w-40">
+                    <span className={r.status === 'sent' ? 'badge-success' : 'badge-danger'}>{r.status === 'sent' ? 'Sent' : 'Failed'}</span>
+                    {r.status === 'failed' && (
+                      <span className="mt-1 block text-xs text-muted">
+                        {r.type === 'transactional' && !toFixIds.has(r.id) ? 'Sent or tried again since.' : r.error_message}
+                      </span>
+                    )}
+                  </td>
                   <td>
-                    {r.status === 'failed' && r.type === 'transactional' && (
+                    {toFixIds.has(r.id) && (
                       <button disabled={retrying === r.id} onClick={() => retry(r.id)} className="btn-outline">
                         {retrying === r.id ? 'Retrying…' : 'Retry'}
                       </button>
@@ -106,8 +131,16 @@ export default function EmailLogPage() {
         </div>
       ) : (
         <div className="card text-center">
-          <p className="text-ink-soft">No emails sent yet.</p>
-          <p className="mt-1 text-sm text-muted">Status emails sent from orders will show up here.</p>
+          {!loaded ? (
+            <p role="status" className="text-ink-soft">{loadError ? 'The emails couldn’t be loaded.' : 'Loading emails…'}</p>
+          ) : failedOnly ? (
+            <p className="text-ink-soft">Every email has gone out. Nothing to fix.</p>
+          ) : (
+            <>
+              <p className="text-ink-soft">No emails sent yet.</p>
+              <p className="mt-1 text-sm text-muted">Emails sent from an order show up here.</p>
+            </>
+          )}
         </div>
       )}
     </div>
