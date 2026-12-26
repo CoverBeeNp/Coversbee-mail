@@ -28,9 +28,9 @@ const AGE_ORDER = ['13-17', '18-24', '25-34', '35-44', '45-54', '55-64', '65+']
 // A design needs this many conversations before the page suggests whom to target.
 export const MIN_CONVERSATIONS = 30
 // One gender's conversations must cost at least this much less to count as a lean.
-export const CLEAR_DIFFERENCE = 0.2
+const CLEAR_DIFFERENCE = 0.2
 
-export type GenderFigures = {
+type GenderFigures = {
   gender: Gender
   spend: number
   impressions: number
@@ -132,7 +132,7 @@ function summarize(product: string | null, rows: AudienceRow[]): DesignAudience 
 
 // Whom the figures point to: the gender whose conversations cost clearly
 // less, and that gender's busiest age band. Only with enough conversations.
-export function leanOf(conversations: number, genders: GenderFigures[], ages: AgeFigures[]): Lean {
+function leanOf(conversations: number, genders: GenderFigures[], ages: AgeFigures[]): Lean {
   if (conversations < MIN_CONVERSATIONS) return { kind: 'too_few', needed: MIN_CONVERSATIONS }
   const [a, b] = genders
   let cheaper: GenderFigures

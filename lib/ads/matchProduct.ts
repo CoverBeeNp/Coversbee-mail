@@ -6,7 +6,7 @@
 // A design must have sold at least this many units to be matched, so
 // one-off lines ("extra", "Delivery plus") and rarely sold names that are
 // also common words ("Military", "Mirror") don't catch captions.
-export const MIN_UNITS = 3
+const MIN_UNITS = 3
 
 // Names used in captions that differ from the product name in Blanxer, keyed
 // by the design's key (see designKey). Seen in captions on 2026-12-12: the Ice
