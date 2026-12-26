@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DAILY_METRIC_COLUMNS, dailyMetricsCsv, monthlyFromDaily, nepalMonthStart, monthToDate, type DailyMetric } from './dailyMetrics'
+import { DAILY_METRIC_COLUMNS, dailyMetricsCsv, dailySummaries, monthlyFromDaily, nepalMonthStart, monthToDate, type DailyMetric } from './dailyMetrics'
 
 function row(overrides: Partial<DailyMetric>): DailyMetric {
   const base = Object.fromEntries(DAILY_METRIC_COLUMNS.map((c) => [c, 0])) as unknown as DailyMetric
@@ -65,5 +65,14 @@ describe('monthToDate', () => {
     expect(monthToDate([row('2026-11-30', 5000)], new Date('2026-12-01T06:00:00Z'))).toEqual({
       month: '2026-12', revenue: 0, expenses: 0, profit: 0, unitsSold: 0,
     })
+  })
+})
+
+describe('dailySummaries', () => {
+  it('keeps quiet days, in date order', () => {
+    expect(dailySummaries([row({ day: '2026-12-02' }), row({ day: '2026-12-01', revenue: 900, expenses: 400, units: 1 })])).toEqual([
+      { month: '2026-12-01', revenue: 900, expenses: 400, profit: 500, unitsSold: 1 },
+      { month: '2026-12-02', revenue: 0, expenses: 0, profit: 0, unitsSold: 0 },
+    ])
   })
 })

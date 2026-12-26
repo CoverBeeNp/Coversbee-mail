@@ -5,8 +5,9 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { getReportOrders } from '@/lib/reports/cachedReports'
 import { DEFAULT_RETAIN_DAYS, RETAIN_DAY_OPTIONS, lapsedCustomers } from '@/lib/customers/retain'
-import { formatAmount, formatDate } from '@/lib/format'
+import { formatDate, formatRupees } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
+import { PageNotes } from '../../PageNotes'
 import { ExportCsvButton } from '../../finance/ExportCsvButton'
 
 export const metadata: Metadata = { title: 'Retain Customer' }
@@ -15,11 +16,13 @@ export const dynamic = 'force-dynamic'
 
 type CustomerRow = { id: string; name: string; phone: string | null; email: string | null; subscribed_to_marketing: boolean }
 
+const SHOWN_AT_FIRST = 100
+
 function currentTime(): Date {
   return new Date()
 }
 
-export default async function RetainCustomerPage({ searchParams }: { searchParams: Promise<{ days?: string; repeat?: string }> }) {
+export default async function RetainCustomerPage({ searchParams }: { searchParams: Promise<{ days?: string; repeat?: string; all?: string }> }) {
   await requireUser()
   const params = await searchParams
   const days = RETAIN_DAY_OPTIONS.includes(Number(params.days)) ? Number(params.days) : DEFAULT_RETAIN_DAYS
@@ -39,6 +42,8 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
     currentTime(),
     days
   ).filter((c) => !repeatOnly || c.orders > 1)
+
+  const visible = params.all === '1' ? lapsed : lapsed.slice(0, SHOWN_AT_FIRST)
 
   const csv = toCsv(
     ['Name', 'Phone', 'Email', 'Orders', 'Spent', 'Last order', 'Days since', 'Email marketing'],
@@ -66,23 +71,24 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
         <ExportCsvButton filename={`retain-customers-${days}-days.csv`} csv={csv} />
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+      <div className="mb-5 flex flex-wrap items-center gap-3 text-sm">
         <span className="text-muted">No order in</span>
-        {RETAIN_DAY_OPTIONS.map((option) => (
-          <Link
-            key={option}
-            href={`/customers/retain?days=${option}${repeatOnly ? '&repeat=1' : ''}`}
-            className={option === days ? 'btn-gold' : 'btn-outline'}
-          >
-            {option} days
-          </Link>
-        ))}
-        <Link
-          href={`/customers/retain?days=${days}${repeatOnly ? '' : '&repeat=1'}`}
-          className={repeatOnly ? 'btn-gold' : 'btn-outline'}
-        >
-          Repeat buyers only
-        </Link>
+        <div className="segments">
+          {RETAIN_DAY_OPTIONS.map((option) => (
+            <Link
+              key={option}
+              href={`/customers/retain?days=${option}${repeatOnly ? '&repeat=1' : ''}`}
+              aria-current={option === days}
+              className={`segment ${option === days ? 'segment-on' : ''}`}
+            >
+              {option} days
+            </Link>
+          ))}
+        </div>
+        <div className="segments">
+          <Link href={`/customers/retain?days=${days}`} aria-current={!repeatOnly} className={`segment ${repeatOnly ? '' : 'segment-on'}`}>All buyers</Link>
+          <Link href={`/customers/retain?days=${days}&repeat=1`} aria-current={repeatOnly} className={`segment ${repeatOnly ? 'segment-on' : ''}`}>Repeat buyers</Link>
+        </div>
       </div>
 
       {lapsed.length > 0 ? (
@@ -91,26 +97,32 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
             <thead>
               <tr>
                 <th>Customer</th>
-                <th>Phone</th>
-                <th>Email</th>
-                <th>Orders</th>
-                <th>Spent</th>
+                <th className="max-md:hidden">Phone</th>
+                <th className="max-md:hidden">Email</th>
+                <th className="max-md:hidden">Orders</th>
+                <th className="num">Spent</th>
                 <th>Last order</th>
-                <th>Email marketing</th>
+                <th className="max-md:hidden">Email marketing</th>
               </tr>
             </thead>
             <tbody>
-              {lapsed.map((c) => (
+              {visible.map((c) => (
                 <tr key={c.id}>
-                  <td className="font-medium text-ink">{c.name}</td>
-                  <td className="whitespace-nowrap text-ink-soft">{c.phone ?? '—'}</td>
-                  <td className="text-ink-soft">{c.email ?? '—'}</td>
-                  <td className="tabular-nums text-ink-soft">{c.orders}</td>
-                  <td className="tabular-nums text-ink-soft">{formatAmount(c.spent)}</td>
-                  <td className="whitespace-nowrap text-ink-soft">
-                    {formatDate(c.lastOrderAt)} <span className="text-muted">({c.daysSince} days)</span>
+                  <td className="font-medium text-ink">
+                    {c.name}
+                    {c.phone && <a href={`tel:${c.phone}`} className="text-link mt-0.5 block w-fit md:hidden">{c.phone}</a>}
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap text-ink-soft max-md:hidden">{c.phone ? <a className="text-link" href={`tel:${c.phone}`}>{c.phone}</a> : '—'}</td>
+                  <td className="text-ink-soft max-md:hidden">{c.email ?? '—'}</td>
+                  <td className="tabular-nums text-ink-soft max-md:hidden">{c.orders}</td>
+                  <td className="num whitespace-nowrap text-ink-soft">
+                    {formatRupees(c.spent)}
+                    <span className="block text-xs text-muted md:hidden">{c.orders} {c.orders === 1 ? 'order' : 'orders'}</span>
+                  </td>
+                  <td className="whitespace-nowrap text-ink-soft">
+                    {formatDate(c.lastOrderAt)} <span className="text-muted max-md:block max-md:text-xs">({c.daysSince} days)</span>
+                  </td>
+                  <td className="max-md:hidden">
                     <span className={c.subscribed ? 'badge-success' : 'badge-neutral'}>
                       {c.subscribed ? 'Subscribed' : 'Unsubscribed'}
                     </span>
@@ -119,15 +131,27 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
               ))}
             </tbody>
           </table>
+          {visible.length < lapsed.length && (
+            <div className="border-t border-line p-3 text-center">
+              <Link scroll={false} className="btn-outline" href={`/customers/retain?days=${days}${repeatOnly ? '&repeat=1' : ''}&all=1`}>
+                Show all {lapsed.length.toLocaleString()}
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         <div className="card text-center">
           <p className="text-ink-soft">No customers match.</p>
         </div>
       )}
-      <p className="mt-3 text-xs text-muted">
-        {lapsed.length.toLocaleString()} customers. Cancelled and returned orders don&rsquo;t count, and spending excludes delivery charges.
-      </p>
+      <p className="mb-6 mt-3 text-sm text-muted">{lapsed.length.toLocaleString()} customers.</p>
+      <PageNotes
+        notes={[
+          `A customer is listed when their last order was at least ${days} days ago. Pick another number of days at the top.`,
+          "Cancelled and returned orders don't count, and spending leaves out delivery charges.",
+          'Customers who spent the most come first.',
+        ]}
+      />
     </div>
   )
 }

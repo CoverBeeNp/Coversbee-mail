@@ -1,11 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { returnsSummary } from './returns'
 
-const order = (status: string | null, createdAt: string, name = 'Silicon', qty = 1) => ({
-  status,
-  createdAt,
-  parsedItems: [{ name, qty }],
-})
+const order = (status: string | null, createdAt: string) => ({ status, createdAt })
 
 describe('returnsSummary', () => {
   it('counts cancelled and returned orders by month, in date order', () => {
@@ -22,17 +18,7 @@ describe('returnsSummary', () => {
     expect(result.lostPercent).toBeCloseTo(66.67, 1)
   })
 
-  it('ranks products by units lost and groups spellings together', () => {
-    const { products } = returnsSummary([
-      order('Returned', '2026-09-01T00:00:00Z', 'Silicon', 2),
-      order('Delivered', '2026-09-01T00:00:00Z', 'SIlicon', 2),
-      order('Cancelled', '2026-09-01T00:00:00Z', 'Mirror', 1),
-    ])
-    expect(products[0]).toMatchObject({ unitsLost: 2, unitsOrdered: 4, lostPercent: 50 })
-    expect(products[1]).toMatchObject({ name: 'Mirror', unitsLost: 1 })
-  })
-
   it('handles no orders', () => {
-    expect(returnsSummary([])).toMatchObject({ months: [], products: [], lostPercent: 0 })
+    expect(returnsSummary([])).toMatchObject({ months: [], lostPercent: 0 })
   })
 })

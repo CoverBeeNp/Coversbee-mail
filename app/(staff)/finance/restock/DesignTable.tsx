@@ -24,30 +24,30 @@ export function DesignTable({ designs }: { designs: DesignRestock[] }) {
           <thead>
             <tr>
               <th>Design</th>
-              <th className="text-right">In stock</th>
-              <th className="text-right">Sold in 30 days</th>
-              <th className="text-right">Per week</th>
-              <th className="text-right">Weeks left</th>
-              <th className="text-right">Variants out</th>
-              <th className="text-right">To order</th>
-              <th className="text-right">Order cost</th>
-              <th className="text-right">Boost conversations, 30 days</th>
+              <th className="num">In stock</th>
+              <th className="num max-md:hidden">Sold in 30 days</th>
+              <th className="num max-md:hidden">Per week</th>
+              <th className="num max-md:hidden">Weeks left</th>
+              <th className="num">Sold out</th>
+              <th className="num">To order</th>
+              <th className="num max-md:hidden">Order cost</th>
+              <th className="num max-md:hidden">Boost conversations, 30 days</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((d) => (
               <tr key={d.productId}>
                 <td className="text-ink">{d.name}</td>
-                <td className="text-right tabular-nums text-ink-soft">{formatCount(d.stock)}</td>
-                <td className="text-right tabular-nums text-ink-soft">{formatCount(d.units30)}</td>
-                <td className="text-right tabular-nums text-ink-soft">{d.weeklyRate.toFixed(1)}</td>
-                <td className="text-right tabular-nums text-ink-soft">{weeks(d.weeksLeft)}</td>
-                <td className="text-right tabular-nums text-ink-soft">{d.outVariants ? formatCount(d.outVariants) : '—'}</td>
-                <td className={`text-right tabular-nums ${d.orderQty > 0 ? 'font-semibold text-ink' : 'text-ink-soft'}`}>{d.orderQty ? formatCount(d.orderQty) : '—'}</td>
-                <td className="text-right tabular-nums text-ink-soft">
+                <td className="num text-ink-soft">{formatCount(d.stock)}</td>
+                <td className="num text-ink-soft max-md:hidden">{formatCount(d.units30)}</td>
+                <td className="num text-ink-soft max-md:hidden">{d.weeklyRate.toFixed(1)}</td>
+                <td className="num text-ink-soft max-md:hidden">{weeks(d.weeksLeft)}</td>
+                <td className="num text-ink-soft">{d.outVariants ? formatCount(d.outVariants) : '—'}</td>
+                <td className={`num ${d.orderQty > 0 ? 'font-semibold text-ink' : 'text-ink-soft'}`}>{d.orderQty ? formatCount(d.orderQty) : '—'}</td>
+                <td className="num text-ink-soft max-md:hidden">
                   {d.orderQty ? `Rs ${formatAmount(d.orderCost)}${d.orderWithoutCost ? '*' : ''}` : '—'}
                 </td>
-                <td className="text-right tabular-nums text-ink-soft">{d.adConversations ? formatCount(d.adConversations) : '—'}</td>
+                <td className="num text-ink-soft max-md:hidden">{d.adConversations ? formatCount(d.adConversations) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -55,13 +55,13 @@ export function DesignTable({ designs }: { designs: DesignRestock[] }) {
       </div>
       {quiet > 0 && (
         <div className="border-t border-line px-5 py-3">
-          <button type="button" className="text-xs font-semibold text-gold-dark hover:underline" onClick={() => setShowQuiet((v) => !v)}>
+          <button type="button" className="text-link text-sm" onClick={() => setShowQuiet((v) => !v)}>
             {showQuiet ? 'Hide designs with no recent sales' : `Show ${quiet} more ${quiet === 1 ? 'design' : 'designs'} with no sales in 30 days and nothing to order`}
           </button>
         </div>
       )}
-      <p className="border-t border-line px-5 py-3 text-xs text-muted">
-        * Some variants to order have no cost in Blanxer, so the cost leaves them out. A design being boosted now may sell faster than its past pace.
+      <p className="border-t border-line px-5 py-3 text-sm text-muted">
+        * Some styles to order have no cost in Blanxer, so the cost leaves them out. A design being boosted now may sell faster than its past pace.
       </p>
     </section>
   )

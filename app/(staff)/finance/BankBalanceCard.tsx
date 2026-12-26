@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { setBankBalance } from '@/lib/bankBalance/bankBalance'
-import { formatAmount } from '@/lib/format'
+import { formatRupees } from '@/lib/format'
 
 export function BankBalanceCard({ amount }: { amount: number }) {
   const router = useRouter()
@@ -49,14 +49,10 @@ export function BankBalanceCard({ amount }: { amount: number }) {
   }
 
   return (
-    <div>
-      <p className="text-sm text-muted">Current bank balance</p>
-      <div className="mt-1 flex items-center gap-3">
-        <p className="text-4xl font-bold tabular-nums text-ink">{formatAmount(amount)}</p>
-        <button type="button" className="btn-outline px-2.5 py-1 text-xs" onClick={() => setEditing(true)}>
-          Update
-        </button>
-      </div>
-    </div>
+    <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+      Bank balance
+      <span className="text-xl font-bold tabular-nums text-ink">{formatRupees(amount)}</span>
+      <button type="button" className="text-link" onClick={() => setEditing(true)}>Update</button>
+    </p>
   )
 }

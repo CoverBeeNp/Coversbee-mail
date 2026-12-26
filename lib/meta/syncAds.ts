@@ -6,7 +6,7 @@ import { refreshAdProducts } from './adProducts'
 const HISTORY_START = '2025-01-01'
 const META_HISTORY_MONTHS = 37
 // Meta may revise figures until they are 28 days old.
-const REFRESH_DAYS = 28
+export const REFRESH_DAYS = 28
 const STALE_AFTER_MS = 6 * 60 * 60 * 1000
 const UPSERT_BATCH = 500
 

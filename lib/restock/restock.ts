@@ -29,7 +29,7 @@ export type RestockRow = {
 
 export type RestockSettings = { lead_weeks: number; cover_weeks: number; safety_weeks: number }
 
-export const STATUS_LABEL: Record<RestockStatus, string> = {
+const STATUS_LABEL: Record<RestockStatus, string> = {
   out: 'Out of stock',
   reorder: 'Reorder',
   ok: 'Enough',
@@ -73,6 +73,7 @@ export function splitOption(option: string | null): { colour: string | null; mod
   const parts = (option ?? '').split('/').map((p) => p.trim()).filter(Boolean)
   if (parts.length === 0) return { colour: null, model: null }
   if (parts.length === 1) return PHONE.test(parts[0]) ? { colour: null, model: parts[0] } : { colour: parts[0], model: null }
+  if (PHONE.test(parts[0])) return { colour: null, model: parts.join('/') }
   return { colour: parts[0], model: parts.slice(1).join('/') }
 }
 

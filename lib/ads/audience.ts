@@ -28,7 +28,7 @@ const AGE_ORDER = ['13-17', '18-24', '25-34', '35-44', '45-54', '55-64', '65+']
 // A design needs this many conversations before the page suggests whom to target.
 export const MIN_CONVERSATIONS = 30
 // One gender's conversations must cost at least this much less to count as a lean.
-const CLEAR_DIFFERENCE = 0.2
+export const CLEAR_DIFFERENCE = 0.2
 
 type GenderFigures = {
   gender: Gender

@@ -30,6 +30,7 @@ describe('splitOption', () => {
     expect(splitOption('White/iPhone 13/14/15')).toEqual({ colour: 'White', model: 'iPhone 13/14/15' })
     expect(splitOption('iPhone 14Pro')).toEqual({ colour: null, model: 'iPhone 14Pro' })
     expect(splitOption('Samsung S23Fe')).toEqual({ colour: null, model: 'Samsung S23Fe' })
+    expect(splitOption('iPhone 14/15')).toEqual({ colour: null, model: 'iPhone 14/15' })
     expect(splitOption('Gray')).toEqual({ colour: 'Gray', model: null })
     expect(splitOption(null)).toEqual({ colour: null, model: null })
   })

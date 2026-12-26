@@ -1,9 +1,10 @@
 'use client'
-import { use, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { ORDER_STATUS_BADGE, ORDER_STATUS_LABEL, blanxerStatusLabel, type OrderStatus } from '@/lib/types'
-import { formatAmount } from '@/lib/format'
+import { formatDate, formatRupees } from '@/lib/format'
 import { cleanSearchText, customerSearchFilter, orderSearchFilter } from '@/lib/orders/orderSearch'
 import { UNSENT_EMAIL_DAYS, loadOrdersMissingEmail } from '@/lib/orders/unsentEmails'
 import { ORDERS_SYNCED_EVENT } from './SyncBlanxerButton'
@@ -22,6 +23,7 @@ type Order = {
   status: OrderStatus
   blanxer_status: string | null
   total: number | null
+  created_at: string
   customers: { name: string | null } | { name: string | null }[] | null
 }
 
@@ -30,29 +32,39 @@ function customerName(order: Order): string | null {
   return customer?.name ?? null
 }
 
-export default function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; email?: string }> }) {
-  const params = use(searchParams)
-  const requestedStatus = params.status as OrderStatus | undefined
+// The filters live in the address, so Back from an order returns to the same
+// list, and links from Today open it already filtered.
+function setParam(name: string, value: string | null) {
+  const params = new URLSearchParams(window.location.search)
+  if ((params.get(name) ?? '') === (value ?? '')) return
+  if (value) params.set(name, value)
+  else params.delete(name)
+  const query = params.toString()
+  window.history.replaceState(null, '', query ? `/orders?${query}` : '/orders')
+}
+
+export default function OrdersPage() {
+  const params = useSearchParams()
+  const requestedStatus = params.get('status') as OrderStatus | null
+  const statusFilter = requestedStatus && ORDER_STATUSES.includes(requestedStatus) ? requestedStatus : 'all'
+  const unsentOnly = params.get('email') === 'unsent'
+  const [search, setSearch] = useState(params.get('q') ?? '')
   const [orders, setOrders] = useState<Order[]>([])
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>(
-    requestedStatus && ORDER_STATUSES.includes(requestedStatus) ? requestedStatus : 'all'
-  )
-  const [unsentOnly, setUnsentOnly] = useState(params.email === 'unsent')
 
   // Typing fires several loads. Only the latest one may update the list.
   const latestLoad = useRef(0)
 
   const load = useCallback(async () => {
     const loadId = ++latestLoad.current
+    setParam('q', search.trim())
     const supabase = createBrowserClient()
     const text = cleanSearchText(search)
     try {
       let query = supabase
         .from('orders')
-        .select('id, blanxer_order_number, status, blanxer_status, total, customers(name)')
+        .select('id, blanxer_order_number, status, blanxer_status, total, created_at, customers(name)')
         // Null status means not in the email workflow: historical and non-Blanxer
         // orders, which live on the finance pages.
         .not('status', 'is', null)
@@ -95,38 +107,35 @@ export default function OrdersPage({ searchParams }: { searchParams: Promise<{ s
 
   return (
     <div className="page">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Orders</h1>
-          <p className="text-sm text-muted">
-            {filtering
-              ? `Searching all orders, showing up to ${MATCH_LIMIT}.`
-              : `The latest ${ORDER_LIMIT} orders. Search to find older ones. Open an order to send its next status email.`}
-          </p>
-        </div>
-      </div>
+      <h1 className="text-2xl font-bold text-ink">Orders</h1>
+      <p className="mt-1 text-sm text-muted">
+        {filtering ? `Searching all orders, showing up to ${MATCH_LIMIT}.` : `The latest ${ORDER_LIMIT} orders. Search to find older ones.`}
+      </p>
 
-      <div className="mb-4 flex items-center gap-3">
+      <div className="my-5 flex flex-wrap items-center gap-3">
         <input
+          type="search"
+          aria-label="Search orders"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Order number, customer name, phone or email"
-          className="field-input w-80"
+          placeholder="Order number, name, phone or email"
+          className="field-input sm:w-80"
         />
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as OrderStatus | 'all')}
-          className="field-input w-40"
-        >
-          <option value="all">All statuses</option>
-          {ORDER_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {ORDER_STATUS_LABEL[status]}
-            </option>
+        <div className="segments" role="group" aria-label="Order status">
+          {(['all', ...ORDER_STATUSES] as const).map((status) => (
+            <button
+              key={status}
+              type="button"
+              aria-pressed={statusFilter === status}
+              onClick={() => setParam('status', status === 'all' ? null : status)}
+              className={`segment ${statusFilter === status ? 'segment-on' : ''}`}
+            >
+              {status === 'all' ? 'All' : ORDER_STATUS_LABEL[status]}
+            </button>
           ))}
-        </select>
+        </div>
         <label className="flex items-center gap-2 text-sm text-ink-soft" title={`Orders from the last ${UNSENT_EMAIL_DAYS} days whose customer hasn't had the email for the current status. Received isn't counted`}>
-          <input type="checkbox" checked={unsentOnly} onChange={(e) => setUnsentOnly(e.target.checked)} />
+          <input type="checkbox" className="size-4 accent-ink" checked={unsentOnly} onChange={(e) => setParam('email', e.target.checked ? 'unsent' : null)} />
           Email not sent
         </label>
       </div>
@@ -140,23 +149,27 @@ export default function OrdersPage({ searchParams }: { searchParams: Promise<{ s
               <tr>
                 <th>Order</th>
                 <th>Customer</th>
-                <th>Status</th>
-                <th>Blanxer status</th>
-                <th>Total</th>
+                <th className="max-md:hidden">Status</th>
+                <th className="max-md:hidden">Blanxer status</th>
+                <th className="max-md:hidden">Placed</th>
+                <th className="num">Total</th>
               </tr>
             </thead>
             <tbody>
               {orders.map((o) => (
-                <tr key={o.id}>
+                <tr key={o.id} className="row-link">
                   <td>
-                    <Link href={`/orders/${o.id}`} className="font-semibold text-ink hover:text-gold-dark">
-                      #{o.blanxer_order_number}
-                    </Link>
+                    <Link href={`/orders/${o.id}`} className="row-target font-semibold text-ink">#{o.blanxer_order_number}</Link>
+                    <span className="block whitespace-nowrap text-xs text-muted md:hidden">{formatDate(o.created_at)}</span>
                   </td>
-                  <td className="text-ink-soft">{customerName(o) ?? '—'}</td>
-                  <td><span className={ORDER_STATUS_BADGE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</span></td>
-                  <td className="text-ink-soft">{blanxerStatusLabel(o.blanxer_status)}</td>
-                  <td className="tabular-nums text-ink-soft">{o.total != null ? formatAmount(o.total) : '—'}</td>
+                  <td className="text-ink-soft">
+                    {customerName(o) ?? '—'}
+                    <span className="mt-1 block md:hidden"><span className={ORDER_STATUS_BADGE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</span></span>
+                  </td>
+                  <td className="max-md:hidden"><span className={ORDER_STATUS_BADGE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</span></td>
+                  <td className="text-ink-soft max-md:hidden">{blanxerStatusLabel(o.blanxer_status)}</td>
+                  <td className="whitespace-nowrap text-ink-soft max-md:hidden">{formatDate(o.created_at)}</td>
+                  <td className="num whitespace-nowrap text-ink">{o.total != null ? formatRupees(o.total) : '—'}</td>
                 </tr>
               ))}
             </tbody>

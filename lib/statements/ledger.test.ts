@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { monthLedger } from './ledger'
+
+const data = (month: string, revenue: number, expenses: number) => ({ month, revenue, expenses, profit: revenue - expenses, unitsSold: 0 })
+const saved = (month: string, closingBalance: number, profit: number, returnAmount = 0) => ({ month, closingBalance, profit, returnAmount })
+
+describe('monthLedger', () => {
+  it('compares the change in the bank with revenue less expenses', () => {
+    const rows = monthLedger(
+      [data('2026-08', 9000, 4000), data('2026-09', 20000, 5000), data('2026-10', 10000, 30000)],
+      [saved('2026-08', 50000, 5000), saved('2026-09', 65400, 15000), saved('2026-10', 40000, -20000)],
+      '2026-10'
+    )
+    expect(rows.map((r) => [r.change, r.dataLeft, r.difference, r.matches])).toEqual([
+      [null, 5000, null, false],
+      [15400, 15000, 400, true],
+      [-25400, -20000, -5400, false],
+    ])
+  })
+  it('keeps quiet months, counts returns as money out and stops at the last month', () => {
+    const rows = monthLedger([data('2025-12', 5000, 0), data('2026-02', 1000, 0), data('2026-03', 1, 0)], [saved('2026-02', 100, 700, 300)], '2026-02')
+    expect(rows.map((r) => r.month)).toEqual(['2025-12', '2026-01', '2026-02'])
+    expect(rows[2]).toMatchObject({ expenses: 300, dataLeft: 700, change: null, outOfDate: false })
+  })
+  it('flags a statement whose figures have changed since', () => {
+    expect(monthLedger([data('2026-05', 900, 0)], [saved('2026-05', 1, 1000)], '2026-05')[0].outOfDate).toBe(true)
+  })
+  it('is empty without figures', () => {
+    expect(monthLedger([], [], '2026-05')).toEqual([])
+  })
+})

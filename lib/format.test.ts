@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { formatAmount, formatPercent, formatDate, formatDays, formatUsd, formatCount } from './format'
+import { formatAmount, formatPercent, formatDate, formatDays, formatUsd, formatCount, formatMonth, formatNepalTime, formatRupees, formatShort, formatPeriod } from './format'
 
 describe('formatAmount', () => {
-  it('formats a whole number with exactly one decimal place', () => {
-    expect(formatAmount(123213)).toBe('123,213.0')
+  it('shows no decimals for a whole number', () => {
+    expect(formatAmount(123213)).toBe('123,213')
   })
 
   it('rounds to one decimal place', () => {
@@ -16,12 +16,12 @@ describe('formatAmount', () => {
 })
 
 describe('formatPercent', () => {
-  it('formats with exactly two decimal places and a trailing percent sign', () => {
-    expect(formatPercent(74.5)).toBe('74.50%')
+  it('formats with one decimal place and a trailing percent sign', () => {
+    expect(formatPercent(74.5)).toBe('74.5%')
   })
 
-  it('rounds to two decimal places', () => {
-    expect(formatPercent(-27.638)).toBe('-27.64%')
+  it('rounds to one decimal place', () => {
+    expect(formatPercent(-27.638)).toBe('-27.6%')
   })
 })
 
@@ -50,5 +50,32 @@ describe('formatUsd', () => {
 describe('formatCount', () => {
   it('rounds to a whole number with separators', () => {
     expect(formatCount(3462571.4)).toBe('3,462,571')
+  })
+})
+
+describe('formatRupees', () => {
+  it('puts the minus sign before the currency', () => {
+    expect(formatRupees(1200)).toBe('Rs 1,200')
+    expect(formatRupees(-450.5)).toBe('-Rs 450.5')
+  })
+})
+
+describe('chart labels', () => {
+  it('shortens thousands and months', () => {
+    expect([0, 950, 60000, 97500, -30000].map(formatShort)).toEqual(['0', '950', '60k', '97.5k', '-30k'])
+    expect(formatMonth('2026-07')).toBe('Jul 26')
+  })
+})
+
+describe('formatNepalTime', () => {
+  it('reads in Nepal time whatever the server clock is', () => {
+    expect(formatNepalTime('2026-12-25T19:00:00Z')).toBe('Dec 26, 12:45 AM')
+  })
+})
+
+describe('formatPeriod', () => {
+  it('names a month or a day', () => {
+    expect(formatPeriod('2026-07')).toBe('Jul 26')
+    expect(formatPeriod('2026-07-03')).toBe('Jul 3')
   })
 })

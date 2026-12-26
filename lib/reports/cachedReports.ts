@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
-import { loadDailyMetrics, type DailyMetric } from '@/lib/metrics/dailyMetrics'
+import { loadDailyMetrics, nepalToday, type DailyMetric } from '@/lib/metrics/dailyMetrics'
 import { loadAdDesigns, loadAdResults, loadAudience } from '@/lib/ads/loadAds'
 import { loadRestockRows } from '@/lib/restock/loadRestock'
 import { packRows, unpackRows } from './packRows'
@@ -22,10 +22,6 @@ const REPORT_MAX_AGE_SECONDS = 15 * 60
 // copies outlive a deployment.
 const VERSION = 'v1'
 
-function nepalToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-}
-
 function savedRows<T>(name: string, sources: ReportSource[], load: () => Promise<T[]>): () => Promise<T[]> {
   const read = unstable_cache(
     // The day is part of the key, because several views count back from today.
@@ -36,7 +32,7 @@ function savedRows<T>(name: string, sources: ReportSource[], load: () => Promise
     ['reports', VERSION, name],
     { tags: sources.map(reportTag), revalidate: REPORT_MAX_AGE_SECONDS }
   )
-  return async () => unpackRows<T>(await read(nepalToday()))
+  return async () => unpackRows<T>(await read(nepalToday(new Date())))
 }
 
 type ParsedItem = { name: string; color: string | null; variant: string | null; qty: number; lineTotal: number }
@@ -54,6 +50,36 @@ export type ReportOrder = {
   parsed_items: ParsedItem[] | null
 }
 
+// One row per order with the fields Blanxer adds (place, payment, channel), and
+// no customer details.
+export type OrderFact = {
+  order_id: string
+  order_number: string | null
+  order_day: string | null
+  created_at: string
+  delivered_at: string | null
+  customer_id: string | null
+  blanxer_status: string
+  is_revenue: boolean | null
+  net_revenue: number | null
+  channel: string | null
+  city: string | null
+  payment_method: string | null
+}
+
+export type LineFact = {
+  order_id: string
+  order_day: string | null
+  blanxer_status: string
+  is_revenue: boolean | null
+  product_name: string | null
+  color: string | null
+  variant: string | null
+  qty: number | null
+  line_total: number | null
+  line_cost: number | null
+}
+
 export type ReportExpense = { amount: number; expense_date: string; category: { name: string } | null }
 
 export const getReportOrders = savedRows<ReportOrder>('orders', ['orders'], () =>
@@ -62,6 +88,26 @@ export const getReportOrders = savedRows<ReportOrder>('orders', ['orders'], () =
     'orders',
     'id, blanxer_order_number, customer_id, delivered_at, total, delivery_charge, status:blanxer_status, created_at, parsed_items',
     'created_at'
+  )
+)
+
+export const getOrderFacts = savedRows<OrderFact>('order-facts', ['orders'], () =>
+  fetchAllRows<OrderFact>(
+    createServiceClient(),
+    'stg_orders',
+    'order_id, order_number, order_day, created_at, delivered_at, customer_id, blanxer_status, is_revenue, net_revenue, channel, city, payment_method',
+    'created_at',
+    'order_id'
+  )
+)
+
+export const getLineFacts = savedRows<LineFact>('line-facts', ['orders'], () =>
+  fetchAllRows<LineFact>(
+    createServiceClient(),
+    'stg_order_items',
+    'order_id, order_day, blanxer_status, is_revenue, product_name, color, variant, qty, line_total, line_cost',
+    'order_id',
+    'line_number'
   )
 )
 

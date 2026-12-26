@@ -8,19 +8,25 @@ import {
   spendComparison,
   toAdDay,
   trendUnit,
+  DAILY_TREND_MAX_DAYS,
   type AdTotals,
   type Bucket,
   type SpendComparison,
   type AdResultRow,
 } from '@/lib/ads/adInsights'
-import { audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
-import { captionOf } from '@/lib/ads/matchProduct'
+import { CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
+import { unitsByDesign, type DesignLine } from '@/lib/ads/designSales'
+import { CHART } from '@/lib/chartTheme'
+import { REFRESH_DAYS } from '@/lib/meta/syncAds'
+import { MIN_UNITS, captionOf, designKey } from '@/lib/ads/matchProduct'
 import type { AdDesign } from '@/lib/ads/loadAds'
-import { formatAmount, formatCount, formatPercent, formatUsd } from '@/lib/format'
+import { formatAmount, formatCount, formatPercent, formatRupees, formatUsd } from '@/lib/format'
+import { BarList, ChartCard } from '../../charts/parts'
+import { PageNotes } from '../../PageNotes'
 import { StatTile } from '../../StatTile'
 import { DateRangeFilter } from '../DateRangeFilter'
-import { AdTrendCharts } from './AdTrendCharts'
-import { SpendScatter } from './SpendScatter'
+import { AdCostChart, AdTrendCharts } from './AdTrendCharts'
+import { SpendScatter, type ScatterPoint } from './SpendScatter'
 import { BoostTable } from './BoostTable'
 import { AudienceSection, type UnmatchedBoost } from './AudienceSection'
 
@@ -40,6 +46,7 @@ export function AdsReport({
   metricRows,
   adRows,
   audience = null,
+  lines = null,
   from,
   to,
 }: {
@@ -47,6 +54,8 @@ export function AdsReport({
   adRows: AdResultRow[]
   // Null until migration 0022 is in place.
   audience?: { audienceRows: AudienceRow[]; adDesigns: AdDesign[] } | null
+  // Order lines, for units sold per design. Null if they couldn't be read.
+  lines?: DesignLine[] | null
   from?: string
   to?: string
 }) {
@@ -70,6 +79,8 @@ export function AdsReport({
   const hasFilter = Boolean(from || to)
   const designByAd = new Map((audience?.adDesigns ?? []).map((ad) => [ad.ad_id, ad]))
   const byDesign = audience ? audienceByDesign(audience.audienceRows, from, to) : null
+  const units = lines && unitsByDesign(lines, from, to)
+  const soldByDesign = units && byDesign ? Object.fromEntries(byDesign.designs.flatMap(({ product }) => (product ? [[product, units.get(designKey(product) ?? '') ?? 0]] : []))) : null
   const unmatched: UnmatchedBoost[] = boosts
     .filter((boost) => designByAd.get(boost.adId)?.matched_by === 'none')
     .map((boost) => ({
@@ -89,9 +100,7 @@ export function AdsReport({
         </p>
       </div>
 
-      <div className="card">
-        <DateRangeFilter from={from} to={to} basePath="/finance/ads" />
-      </div>
+      <DateRangeFilter from={from} to={to} basePath="/finance/ads" />
 
       {totals.adSpend === 0 && totals.orders === 0 ? (
         <div className="card">
@@ -100,10 +109,14 @@ export function AdsReport({
       ) : (
         <>
           <Headline totals={totals} />
-          <Funnel totals={totals} deepConversations={deepConversations} />
           {trend.length > 0 && <AdTrendCharts data={trend} unit={unit} />}
-          <SpendWeeks comparison={comparison} scatter={scatter} />
-          {byDesign && <AudienceSection designs={byDesign.designs} unmatched={unmatched} />}
+          {byDesign && <AudienceSection designs={byDesign.designs} unmatched={unmatched} soldByDesign={soldByDesign} />}
+          <Funnel totals={totals} deepConversations={deepConversations} />
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            {/* Single weeks jump about, so months are used once there are three. */}
+            {trend.length > 0 && <AdCostChart data={months.length >= 3 ? months : trend} unit={months.length >= 3 ? 'month' : unit} />}
+            <SpendWeeks comparison={comparison} scatter={scatter} />
+          </div>
           <BoostTable
             boosts={boosts}
             designs={audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null}
@@ -118,130 +131,92 @@ export function AdsReport({
 
 function Headline({ totals }: { totals: AdTotals }) {
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Ad spend" value={formatUsd(totals.adSpend)} />
-        <StatTile label="Sales" value={formatAmount(totals.revenue)} note={`${formatCount(totals.orders)} orders`} />
-        <StatTile
-          label="Sales per $1 of ads"
-          value={totals.revenuePerDollar === null ? '—' : `Rs ${formatAmount(totals.revenuePerDollar)}`}
-          note="All sales, not only those from ads"
-        />
-        <StatTile label="Cost per conversation" value={usdOrDash(totals.costPerConversation)} note={`${formatCount(totals.conversations)} started`} />
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatTile size="small" label="Ad cost per order" value={usdOrDash(totals.costPerOrder)} />
-        <StatTile size="small" label="New customers" value={formatCount(totals.newCustomers)} />
-        <StatTile size="small" label="Ad cost per new customer" value={usdOrDash(totals.costPerNewCustomer)} />
-        <StatTile size="small" label="Views" value={formatCount(totals.impressions)} note={`${usdOrDash(totals.costPerThousandViews)} per 1,000`} />
-        <StatTile size="small" label="Clicks" value={formatCount(totals.clicks)} note={totals.clickRate === null ? null : `${formatPercent(totals.clickRate)} of views`} />
-        <StatTile size="small" label="Orders Meta counts" value={formatCount(totals.metaOrders)} note="Meta's own count" />
-      </div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatTile label="Ad spend" value={formatUsd(totals.adSpend)} note={`${usdOrDash(totals.costPerOrder)} for every order, ${usdOrDash(totals.costPerNewCustomer)} for every new customer`} />
+      <StatTile label="Sales" value={formatRupees(totals.revenue)} note={`${formatCount(totals.orders)} orders, ${formatCount(totals.newCustomers)} new customers`} />
+      <StatTile
+        label="Sales per $1 of ads"
+        value={totals.revenuePerDollar === null ? '—' : formatRupees(Math.round(totals.revenuePerDollar))}
+        note="All sales, not only those from ads"
+      />
+      <StatTile label="Cost per conversation" value={usdOrDash(totals.costPerConversation)} note={`${formatCount(totals.conversations)} started`} />
     </div>
   )
 }
 
-// A list rather than bars: the steps run from millions down to hundreds, so
-// bars would make the later steps invisible.
+// The steps run from millions down to hundreds, so bars of the counts would
+// hide the later ones. The bars show how many carry on from the step before.
 function Funnel({ totals, deepConversations }: { totals: AdTotals; deepConversations: number }) {
   const steps = [
     { label: 'Views', value: totals.impressions, note: 'Times a boosted post was shown' },
-    { label: 'Clicks', value: totals.clicks, note: 'Any click on the post, profile or link' },
-    { label: 'Conversations started', value: totals.conversations, note: 'Someone messaged after seeing a boost' },
+    { label: 'Clicks', value: totals.clicks, note: 'On the post, profile or link' },
+    { label: 'Conversations', value: totals.conversations, note: 'Someone messaged after a boost' },
     { label: 'Real conversations', value: deepConversations, note: 'The customer sent 3 or more messages' },
-    { label: 'Orders Meta counts', value: totals.metaOrders, note: "Meta's estimate of orders from its ads" },
-    { label: 'All orders', value: totals.orders, note: 'Every order in Blanxer, ads or not' },
+    { label: 'Orders Meta counts', value: totals.metaOrders, note: "Meta's own estimate" },
   ]
   return (
-    <section className="card">
-      <h2 className="mb-4 font-semibold">From boost to order</h2>
-      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        {steps.map((step, i) => {
-          const previous = i > 0 ? steps[i - 1].value : null
-          const share = previous !== null && i < steps.length - 1 ? ratio(step.value, previous) : null
-          return (
-            <li key={step.label} className="rounded-2xl border border-line px-4 py-3">
-              <p className="text-xs text-muted">{step.label}</p>
-              <p className="mt-1 text-lg font-bold tabular-nums text-ink">{formatCount(step.value)}</p>
-              <p className="mt-1 text-xs text-muted">{share === null ? step.note : `${formatPercent(share * 100)} of the step before`}</p>
-            </li>
-          )
-        })}
-      </ol>
-    </section>
+    <ChartCard title="From boost to order" takeaway="What share of people go on to each step, and what each one costs in ads.">
+      <div className="table-shell">
+        <table>
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th className="num max-md:hidden">How many</th>
+              <th className="w-2/5">Carried on<span className="max-md:hidden"> from the step before</span></th>
+              <th className="num"><span className="max-md:hidden">Ad cost each</span><span className="md:hidden">Each</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {steps.map((step, i) => {
+              const share = i > 0 ? ratio(step.value, steps[i - 1].value) : null
+              return (
+                <tr key={step.label}>
+                  <td className="text-ink">{step.label}<span className="block font-semibold tabular-nums md:hidden">{formatCount(step.value)}</span><span className="block text-xs text-muted max-md:hidden">{step.note}</span></td>
+                  <td className="num font-semibold text-ink max-md:hidden">{formatCount(step.value)}</td>
+                  <td>
+                    {share === null ? <span className="text-muted">—</span> : (
+                      <span className="flex items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1">
+                        <span className="w-14 shrink-0 tabular-nums text-ink-soft">{formatPercent(share * 100)}</span>
+                        <span className="h-3 w-full rounded bg-line"><span className="block h-3 rounded" style={{ width: `${Math.min(100, Math.max(1, share * 100))}%`, backgroundColor: CHART.ads }} /></span>
+                      </span>
+                    )}
+                  </td>
+                  <td className="num text-ink-soft">{i === 0 ? <>{usdOrDash(totals.costPerThousandViews)}<span className="block text-xs text-muted">per 1,000</span></> : usdOrDash(ratio(totals.adSpend, step.value))}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </ChartCard>
   )
 }
 
-function SpendWeeks({
-  comparison,
-  scatter,
-}: {
-  comparison: SpendComparison
-  scatter: { start: string; adSpend: number; revenue: number; orders: number }[]
-}) {
+function SpendWeeks({ comparison, scatter }: { comparison: SpendComparison; scatter: ScatterPoint[] }) {
   const lower = comparison.groups.find((g) => g.key === 'lower')
   const higher = comparison.groups.find((g) => g.key === 'higher')
   const none = comparison.groups.find((g) => g.key === 'none')
-  const enough = scatter.length >= 6 && lower && higher
+  const enough = scatter.length >= 6 && lower && higher && comparison.medianSpend !== null
 
   return (
-    <section className="card space-y-4">
-      <div>
-        <h2 className="font-semibold">Do bigger-spend weeks sell more?</h2>
-        {enough && comparison.medianSpend !== null && (
-          <p className="mt-1 text-sm text-ink-soft">
-            Weeks with more than {formatUsd(comparison.medianSpend)} of ads averaged Rs {formatAmount(higher.avgRevenue)} in sales,
-            against Rs {formatAmount(lower.avgRevenue)} in weeks with less
-            {none ? ` and Rs ${formatAmount(none.avgRevenue)} in weeks with no ads` : ''}.
-          </p>
-        )}
-      </div>
-      {!enough ? (
-        <p className="py-6 text-center text-sm text-muted">
-          Pick a longer range: this needs at least six full weeks, some with more ad spend and some with less.
-        </p>
-      ) : (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <div className="table-shell">
-            <table>
-              <thead>
-                <tr>
-                  <th>Weeks with</th>
-                  <th className="text-right">Weeks</th>
-                  <th className="text-right">Ad spend</th>
-                  <th className="text-right">Sales</th>
-                  <th className="text-right">Orders</th>
-                  <th className="text-right">Conversations</th>
-                  <th className="text-right">Sales the week after</th>
-                </tr>
-              </thead>
-              <tbody>
-                {comparison.groups.map((group) => (
-                  <tr key={group.key}>
-                    <td className="text-ink">{group.label}</td>
-                    <td className="text-right tabular-nums text-ink-soft">{group.weeks}</td>
-                    <td className="text-right tabular-nums text-ink-soft">{formatUsd(group.avgSpend)}</td>
-                    <td className="text-right tabular-nums text-ink-soft">{formatAmount(group.avgRevenue)}</td>
-                    <td className="text-right tabular-nums text-ink-soft">{group.avgOrders.toFixed(1)}</td>
-                    <td className="text-right tabular-nums text-ink-soft">{formatCount(group.avgConversations)}</td>
-                    <td className="text-right tabular-nums text-ink-soft">
-                      {group.avgNextWeekRevenue === null ? '—' : formatAmount(group.avgNextWeekRevenue)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="border-t border-line px-5 py-3 text-xs text-muted">
-              Averages per full week. Busy seasons, new products and sales also move these numbers, so read this as a pattern, not proof that ads caused the sales.
-            </p>
-          </div>
-          <div>
-            <p className="mb-1 text-xs text-muted">Each dot is one week: ad spend across, sales (Rs) up.</p>
-            <SpendScatter points={scatter} />
-          </div>
-        </div>
-      )}
-    </section>
+    <ChartCard
+      title="Do bigger-spend weeks sell more?"
+      takeaway={enough && `Weeks with more than ${formatUsd(comparison.medianSpend!)} of ads averaged ${formatRupees(Math.round(higher.avgRevenue))} in sales, against ${formatRupees(Math.round(lower.avgRevenue))} in weeks with less${none ? ` and ${formatRupees(Math.round(none.avgRevenue))} in weeks with no ads` : ''}.`}
+      empty={!enough && 'Pick a longer range: this needs at least six full weeks, some with more ad spend and some with less.'}
+      table={{
+        columns: ['Weeks with', 'Weeks', 'Ad spend', 'Sales (Rs)', 'Orders', 'Conversations', 'Sales the week after (Rs)'],
+        rows: comparison.groups.map((g) => [g.label, g.weeks, formatUsd(g.avgSpend), formatAmount(Math.round(g.avgRevenue)), g.avgOrders.toFixed(1), formatCount(g.avgConversations), g.avgNextWeekRevenue === null ? '—' : formatAmount(Math.round(g.avgNextWeekRevenue))]),
+      }}
+    >
+      <p className="mb-1 text-sm text-ink-soft">Average sales in a week, in rupees</p>
+      <BarList
+        color={CHART.revenue}
+        rows={comparison.groups.map((g) => ({ label: g.label, value: g.avgRevenue, display: formatAmount(Math.round(g.avgRevenue)), detail: `${g.weeks} weeks${g.avgSpend > 0 ? `, about ${formatUsd(g.avgSpend)} each` : ''}` }))}
+      />
+      <p className="mb-1 mt-5 text-sm text-ink-soft">Each dot is one week. Sales go up, ad spend goes across.</p>
+      <SpendScatter points={scatter} />
+      <p className="mt-2 text-xs text-muted">Busy seasons, new products and sales also move these numbers, so this is a pattern, not proof that ads caused the sales.</p>
+    </ChartCard>
   )
 }
 
@@ -254,16 +229,16 @@ function MonthTable({ months }: { months: Bucket[] }) {
           <thead>
             <tr>
               <th>Month</th>
-              <th className="text-right">Ad spend</th>
-              <th className="text-right">Sales</th>
-              <th className="text-right">Sales per $1</th>
-              <th className="text-right">Orders</th>
-              <th className="text-right">Website</th>
-              <th className="text-right">By staff</th>
-              <th className="text-right">New customers</th>
-              <th className="text-right">Conversations</th>
-              <th className="text-right">Per conversation</th>
-              <th className="text-right">Per new customer</th>
+              <th className="num">Ad spend</th>
+              <th className="num">Sales</th>
+              <th className="num max-md:hidden">Sales per $1</th>
+              <th className="num">Orders</th>
+              <th className="num max-md:hidden">Website</th>
+              <th className="num max-md:hidden">By staff</th>
+              <th className="num max-md:hidden">New customers</th>
+              <th className="num">Conversations</th>
+              <th className="num max-md:hidden">Per conversation</th>
+              <th className="num max-md:hidden">Per new customer</th>
             </tr>
           </thead>
           <tbody>
@@ -272,16 +247,16 @@ function MonthTable({ months }: { months: Bucket[] }) {
               return (
                 <tr key={month.start}>
                   <td className="whitespace-nowrap text-ink">{monthName(month.start)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatUsd(month.adSpend)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatAmount(month.revenue)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{perDollar === null ? '—' : formatAmount(perDollar)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatCount(month.orders)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatCount(month.websiteOrders)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatCount(month.staffOrders)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatCount(month.newCustomers)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{formatCount(month.conversations)}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{usdOrDash(ratio(month.adSpend, month.conversations))}</td>
-                  <td className="text-right tabular-nums text-ink-soft">{usdOrDash(ratio(month.adSpend, month.newCustomers))}</td>
+                  <td className="num text-ink-soft">{formatUsd(month.adSpend)}</td>
+                  <td className="num text-ink-soft">{formatAmount(month.revenue)}</td>
+                  <td className="num text-ink-soft max-md:hidden">{perDollar === null ? '—' : formatAmount(perDollar)}</td>
+                  <td className="num text-ink-soft">{formatCount(month.orders)}</td>
+                  <td className="num text-ink-soft max-md:hidden">{formatCount(month.websiteOrders)}</td>
+                  <td className="num text-ink-soft max-md:hidden">{formatCount(month.staffOrders)}</td>
+                  <td className="num text-ink-soft max-md:hidden">{formatCount(month.newCustomers)}</td>
+                  <td className="num text-ink-soft">{formatCount(month.conversations)}</td>
+                  <td className="num text-ink-soft max-md:hidden">{usdOrDash(ratio(month.adSpend, month.conversations))}</td>
+                  <td className="num text-ink-soft max-md:hidden">{usdOrDash(ratio(month.adSpend, month.newCustomers))}</td>
                 </tr>
               )
             })}
@@ -294,13 +269,17 @@ function MonthTable({ months }: { months: Bucket[] }) {
 
 function Notes() {
   return (
-    <section className="card space-y-1 text-xs text-muted">
-      <p>Ad figures come from Meta every 6 hours, and Meta can revise the last 28 days.</p>
-      <p>
-        Conversations are messages Meta links to a boost within 7 days of someone seeing it. &ldquo;Orders Meta counts&rdquo; is Meta&apos;s own estimate and
-        isn&apos;t matched to Blanxer orders.
-      </p>
-      <p>Website and staff orders come from Blanxer&apos;s channel. Orders entered outside Blanxer are in neither.</p>
-    </section>
+    <PageNotes
+      notes={[
+        `Ad figures come from Meta about every 6 hours, and each time the last ${REFRESH_DAYS} days are read again because Meta can revise them. Ad spend stays in US dollars.`,
+        <>Conversations are messages Meta links to a boost within 7 days of someone seeing it. &ldquo;Orders Meta counts&rdquo; is Meta&apos;s own estimate and isn&apos;t matched to Blanxer orders.</>,
+        `Sales are orders less delivery charges, without cancelled or returned ones. Sales per $1 uses all of them, from ads or not.`,
+        `Ranges of up to ${DAILY_TREND_MAX_DAYS} days are shown by day, longer ones by week.`,
+        'Higher and lower spend weeks are split at the middle week, counting only full weeks with ads.',
+        `Who to target is suggested only from ${MIN_CONVERSATIONS} conversations, and when one side costs at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less.`,
+        `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
+        "Website and staff orders come from Blanxer's channel. Orders entered outside Blanxer are in neither.",
+      ]}
+    />
   )
 }

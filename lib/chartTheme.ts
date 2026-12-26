@@ -12,11 +12,28 @@ export const CHART = {
   // passes the dataviz checks together (colour-blind ΔE 9.8, contrast 3:1 or more).
   women: '#c2417a',
   men: '#0b7fa6',
+  // Counts of orders and customers, added 2026-12-25, so gold always means money
+  // in. Three steps of one neutral: passes the ordinal checks. The light steps
+  // need a legend and a table view.
+  count: '#3a372f',
+  countMid: '#857f71',
+  countLight: '#b9b2a3',
+  // Lost orders and months in the red. Same red as --negative.
+  loss: '#b42318',
+  lossLight: '#e08a80',
   grid: '#e7e4dc',
   axis: '#746f63',
   surface: '#ffffff',
 } as const
 
+// Map and grid shading, light to dark, one hue per measure. Each passes the
+// ordinal checks on white, added 2026-12-25.
+export const SHADES = {
+  count: ['#b9b2a3', '#948d7d', '#706a5d', '#504a3f', '#2f2c25'],
+  revenue: ['#dda038', '#bd7d16', '#9a610e', '#754607', '#4f2f03'],
+  loss: ['#e08a80', '#cf5f52', '#b03226', '#861f15', '#5a110b'],
+} as const
+
 export const AXIS_TICK = { fill: CHART.axis, fontSize: 12 }
-export const BAR_RADIUS_END: [number, number, number, number] = [0, 4, 4, 0]
+export const MAX_BAR = 24
 export const BAR_RADIUS_TOP: [number, number, number, number] = [4, 4, 0, 0]

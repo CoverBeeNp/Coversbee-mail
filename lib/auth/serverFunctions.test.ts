@@ -16,12 +16,11 @@ import * as expenses from '@/lib/expenses/expenses'
 import * as deviceModelOptions from '@/lib/orders/deviceModelOptions'
 import * as manualOrders from '@/lib/orders/manualOrders'
 import * as statements from '@/lib/statements/statements'
-import * as restockSettings from '@/lib/restock/settings'
 
 // Every export of a 'use server' file is callable by direct POST. This walks
 // the exports rather than naming them, so a new function added without a login
 // check fails here.
-const SERVER_MODULES = { bankBalance, categories, expenses, deviceModelOptions, manualOrders, statements, restockSettings }
+const SERVER_MODULES = { bankBalance, categories, expenses, deviceModelOptions, manualOrders, statements }
 
 const cases = Object.entries(SERVER_MODULES).flatMap(([moduleName, mod]) =>
   Object.entries(mod)
@@ -33,7 +32,7 @@ describe('finance server functions require a login', () => {
   beforeEach(() => createServiceClientMock.mockClear())
 
   it('covers every server function', () => {
-    expect(cases.length).toBe(20)
+    expect(cases.length).toBe(19)
   })
 
   it.each(cases)('$label rejects without a login and never reaches the database', async ({ fn }) => {

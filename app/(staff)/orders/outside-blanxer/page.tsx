@@ -62,8 +62,8 @@ export default async function OrdersPage() {
                 <th>Product</th>
                 <th>Color</th>
                 <th>Model</th>
-                <th>Qty</th>
-                <th>Total</th>
+                <th className="num">Qty</th>
+                <th className="num">Total</th>
                 <th>Status</th>
                 <th></th>
               </tr>
@@ -78,8 +78,8 @@ export default async function OrdersPage() {
                   <td>{order.productName}</td>
                   <td>{order.color}</td>
                   <td>{order.phoneModel}</td>
-                  <td>{order.qty}</td>
-                  <td className="tabular-nums">{formatAmount(order.total)}</td>
+                  <td className="num">{order.qty}</td>
+                  <td className="num whitespace-nowrap">{formatAmount(order.total)}</td>
                   <td>{order.status}</td>
                   <td>
                     <DeleteManualOrderButton id={order.id} />
