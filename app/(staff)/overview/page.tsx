@@ -7,6 +7,7 @@ import { monthPace } from '@/lib/analytics/periodCompare'
 import { getDailyMetrics } from '@/lib/reports/cachedReports'
 import { loadLateOrderCandidates } from '@/lib/overview/lateOrderCandidates'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
+import { getSalesTarget } from '@/lib/targets/salesTarget'
 import { listStatements } from '@/lib/statements/statements'
 import { formatNepalTime, formatRupees } from '@/lib/format'
 import { buildTodos } from '@/lib/overview/todos'
@@ -17,6 +18,7 @@ import { LATE_AFTER_DAYS, lateOrders } from '@/lib/analytics/deliverySpeed'
 import { ORDER_STATUS_BADGE, ORDER_STATUS_LABEL, blanxerStatusLabel, type OrderStatus } from '@/lib/types'
 import { PageNotes } from '../PageNotes'
 import { PaceChart } from './PaceChart'
+import { TargetCard } from './TargetCard'
 
 export const metadata: Metadata = { title: 'Today' }
 
@@ -79,6 +81,7 @@ export default async function TodayPage() {
     statements,
     bankBalance,
     unsentEmails,
+    target,
   ] = await Promise.all([
     // Oldest first. Open orders only, so this stays small as history grows.
     supabase
@@ -93,8 +96,10 @@ export default async function TodayPage() {
     listStatements(),
     getBankBalance(),
     loadOrdersMissingEmail(supabase, now),
+    getSalesTarget(),
   ])
   const thisMonth = monthToDate(dailyRows, now)
+  const pace = monthPace(dailyRows, nepalToday(now))
 
   // Empty steps would read as "nothing to do", so a failed load must not look like one.
   if (openError) throw new Error(`Failed to load open orders: ${openError.message}`)
@@ -281,12 +286,14 @@ export default async function TodayPage() {
             )}
           </section>
 
+          <TargetCard target={target} soFar={pace.soFar} lastMonth={pace.lastTotal} today={nepalToday(now)} />
+
           <section className="card">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="font-semibold text-ink">This month</h2>
               <Link href="/finance" className="text-link text-sm">All figures</Link>
             </div>
-            <div className="mt-2"><PaceChart pace={monthPace(dailyRows, nepalToday(now))} /></div>
+            <div className="mt-2"><PaceChart pace={pace} /></div>
             <dl className="mt-4 space-y-2 text-sm">
               {money.map((row) => (
                 <div key={row.label} className="flex items-baseline justify-between gap-4">
@@ -310,6 +317,7 @@ export default async function TodayPage() {
           `Emails to send counts orders from the last ${UNSENT_EMAIL_DAYS} days whose customer wasn't told about a step. Failed emails counts the last ${FAILED_SENDS_DAYS} days, unless they were sent since.`,
           `A warning shows here when there has been no complete sync for ${SYNC_STALE_AFTER_HOURS} hours.`,
           'This month follows the Nepal calendar day. Revenue leaves out delivery charges and cancelled or returned orders, and profit is revenue less the expenses entered.',
+          'The sales target counts revenue the same way. On pace means sales have reached an even share of it for the days already finished, marked on the bar. A target stays until you change it.',
           'The bank balance is the last one staff typed in on the Data page.',
         ]}
       />

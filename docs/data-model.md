@@ -71,6 +71,7 @@ Reading `daily_metrics`:
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
 | `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1). The page shows them but has no form: change them in the Supabase dashboard |
+| `sales_targets` | One row per month in which staff set the sales target on Today (`amount`, revenue without delivery). A month without one uses the latest before it, and 0 means no target |
 | `bank_balance` | One row: the balance staff last entered |
 | `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, locked when it was first saved and never recomputed. `lib/statements/ledger.ts` compares the change in balance with `daily_metrics` |
 | `blanxer_sync_state` | One row: when the last complete sync ran |

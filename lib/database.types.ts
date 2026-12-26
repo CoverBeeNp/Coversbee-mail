@@ -323,6 +323,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"sales_targets": {
+                  Row: {
+                    "amount": number,"month": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"month": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount"?: number,"month"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"system_status": {
                   Row: {
                     "id": boolean,"last_error": string | null,"updated_at": string,"zoho_connected": boolean

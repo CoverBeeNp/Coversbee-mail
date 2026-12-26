@@ -3,7 +3,7 @@ import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { toRestockRow, type RestockRow, type RestockSettings } from './restock'
 
 const COLUMNS =
-  'product_id, product_name, variant_id, option_name, variant_position, cost_per_item, stock, units_7, units_30, units_90, last_sale_day, weekly_rate, weeks_left, order_qty, order_cost, status, trend'
+  'product_id, product_name, variant_id, option_name, variant_position, price, cost_per_item, stock, units_7, units_30, units_90, last_sale_day, window_days, weekly_rate, weeks_left, order_qty, order_cost, status, trend'
 
 // Every variant with its stock, sales speed and suggested order (migration
 // 0023). Service-role only, so pass the service client.
