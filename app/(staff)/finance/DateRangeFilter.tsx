@@ -1,3 +1,4 @@
+import { nepalToday } from '@/lib/nepalTime'
 import Link from 'next/link'
 import { formatDate } from '@/lib/format'
 
@@ -6,8 +7,9 @@ function isoDate(d: Date): string {
 }
 
 function buildPresets(): { label: string; from: string; to: string }[] {
-  const now = new Date()
-  const today = isoDate(now)
+  // Today in Nepal, so the first hours of a month count as that month.
+  const today = nepalToday(new Date())
+  const now = new Date(`${today}T00:00:00Z`)
   const startOfMonth = isoDate(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)))
   const last3MonthsStart = isoDate(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)))
   const startOfYear = isoDate(new Date(Date.UTC(now.getUTCFullYear(), 0, 1)))

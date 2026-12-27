@@ -2,7 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
-import { nepalToday } from '@/lib/metrics/dailyMetrics'
+import { nepalToday } from '@/lib/nepalTime'
 
 // amount is 0 when there is no target. setIn is the month it was set, which is
 // earlier than this one when it carries over.

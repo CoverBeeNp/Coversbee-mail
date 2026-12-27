@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { OrderStatus } from '@/lib/types'
+import { isEmailedStatus } from './orderEmails'
 
-// Sync moves orders forward without sending email, so an order can reach a
-// status its customer was never told about. This finds those orders so staff
-// can send the email by hand.
+// Sync moves orders forward without sending email, so an order can be delivered
+// or cancelled without its customer being told. This finds those orders so
+// staff can send the email by hand.
 //
 // Only recent orders count: older ones were moved by the 2026-10-31 reconcile
 // and earlier syncs, and emailing them now would be confusing.
@@ -24,9 +25,7 @@ export function ordersMissingEmail(orders: OrderForEmailCheck[], sent: SentEmail
     // The app shows Returned as cancelled, and the cancelled email would tell
     // the customer something untrue.
     .filter((order) => order.blanxerStatus !== 'Returned')
-    // Staff don't send the Received email for synced orders. New orders are
-    // already on Today as orders to dispatch.
-    .filter((order) => order.status !== 'received')
+    .filter((order) => isEmailedStatus(order.status))
     .filter((order) => !sentKeys.has(`${order.id}:${order.status}`))
     .map((order) => order.id)
 }

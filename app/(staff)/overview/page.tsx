@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServerClient, createServiceClient } from '@/lib/supabase/server'
-import { monthToDate, nepalToday } from '@/lib/metrics/dailyMetrics'
+import { monthToDate } from '@/lib/metrics/dailyMetrics'
+import { nepalToday } from '@/lib/nepalTime'
 import { monthPace } from '@/lib/analytics/periodCompare'
 import { getDailyMetrics } from '@/lib/reports/cachedReports'
 import { loadLateOrderCandidates } from '@/lib/overview/lateOrderCandidates'
@@ -146,7 +147,19 @@ export default async function TodayPage() {
   return (
     <div className="page space-y-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="text-2xl font-bold text-ink">Today</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl font-bold text-ink">Today</h1>
+          <PageNotes
+            notes={[
+              `An order is late when it is still open in Blanxer after ${LATE_AFTER_DAYS} days. Nine in ten orders arrive within 4.`,
+              `Emails to send counts orders from the last ${UNSENT_EMAIL_DAYS} days that were delivered or cancelled without an email to the customer. Failed emails counts the last ${FAILED_SENDS_DAYS} days, unless they were sent since.`,
+              `A warning shows here when there has been no complete sync for ${SYNC_STALE_AFTER_HOURS} hours.`,
+              'This month follows the Nepal calendar day. Revenue leaves out delivery charges and cancelled or returned orders, and profit is revenue less the expenses entered.',
+              'The sales target counts revenue the same way. On pace means sales have reached an even share of it for the days already finished, marked on the bar. A target stays until you change it.',
+              'The bank balance is the last one staff typed in on the Data page.',
+            ]}
+          />
+        </div>
         <p className="text-sm text-muted">Last synced {formatSyncedAt(syncState?.last_synced_at)}</p>
       </div>
 
@@ -310,17 +323,6 @@ export default async function TodayPage() {
           </section>
         </div>
       </div>
-
-      <PageNotes
-        notes={[
-          `An order is late when it is still open in Blanxer after ${LATE_AFTER_DAYS} days. Nine in ten orders arrive within 4.`,
-          `Emails to send counts orders from the last ${UNSENT_EMAIL_DAYS} days whose customer wasn't told about a step. Failed emails counts the last ${FAILED_SENDS_DAYS} days, unless they were sent since.`,
-          `A warning shows here when there has been no complete sync for ${SYNC_STALE_AFTER_HOURS} hours.`,
-          'This month follows the Nepal calendar day. Revenue leaves out delivery charges and cancelled or returned orders, and profit is revenue less the expenses entered.',
-          'The sales target counts revenue the same way. On pace means sales have reached an even share of it for the days already finished, marked on the bar. A target stays until you change it.',
-          'The bank balance is the last one staff typed in on the Data page.',
-        ]}
-      />
     </div>
   )
 }

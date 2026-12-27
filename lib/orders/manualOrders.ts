@@ -1,5 +1,6 @@
 'use server'
 
+import { nepalMidnight } from '@/lib/nepalTime'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { expireReports } from '@/lib/reports/cacheTags'
@@ -106,14 +107,15 @@ export async function findPossibleDuplicate(input: {
 }): Promise<PossibleDuplicate | null> {
   await requireUser()
   const supabase = createServiceClient()
-  const day = input.orderDate.slice(0, 10)
+  // The whole Nepal day the sale falls on.
+  const at = new Date(input.orderDate)
 
   const { data, error } = await supabase
     .from('orders')
     .select('order_number:blanxer_order_number, created_at, total, customer:customers(phone)')
     .eq('total', input.total)
-    .gte('created_at', `${day}T00:00:00.000Z`)
-    .lte('created_at', `${day}T23:59:59.999Z`)
+    .gte('created_at', nepalMidnight(at, 0).toISOString())
+    .lt('created_at', nepalMidnight(at, 1).toISOString())
   if (error) throw error
 
   const rows = data as unknown as { order_number: string; created_at: string; customer: { phone: string } | null }[]

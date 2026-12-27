@@ -1,148 +1,105 @@
-'use client'
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
-import { createBrowserClient } from '@/lib/supabase/client'
-import { openFailures } from '@/lib/orders/failedEmails'
-import { formatNepalTime } from '@/lib/format'
-import { ORDER_STATUS_LABEL, type OrderStatus } from '@/lib/types'
+import { Suspense } from 'react'
+import type { Metadata } from 'next'
+import { requireUser } from '@/lib/auth/requireUser'
+import { createServiceClient } from '@/lib/supabase/server'
+import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { nepalToday } from '@/lib/nepalTime'
+import { HEALTH_DAYS, emailHealth, type HealthLog, type HealthOrder } from '@/lib/email/health'
+import { BLOCK_MINUTES, pausedUntil } from '@/lib/zoho/block'
+import { COMEBACK_DAILY_LIMIT } from '@/lib/customers/comebackText'
+import { formatCount, formatNepalTime, formatPercent } from '@/lib/format'
+import { PageNotes } from '../PageNotes'
+import { StatTile } from '../StatTile'
+import { ACCESSORY_PERCENT, CASE_DESIGNS, CASE_PERCENT, offerEnds, type OfferTemplate } from '@/lib/offers/offers'
+import { itemsToOffer, loadOfferStock, type OfferStock } from '@/lib/offers/orderOffer'
+import { renderReceivedEmail, renderTransactionalEmail } from '@/lib/zoho/templates'
+import { AutomaticEmails, type AutomaticEmail } from './AutomaticEmails'
+import { EmailList } from './EmailList'
 
-type EmailLogRow = {
-  id: string
-  sent_at: string
-  type: 'transactional' | 'marketing'
-  template_used: string
-  status: 'sent' | 'failed'
-  error_message: string | null
-  order_id: string | null
-  customers: { name: string | null } | null
-  orders: { blanxer_order_number: string | null } | null
+export const metadata: Metadata = { title: 'Email log' }
+
+export const dynamic = 'force-dynamic'
+
+type OrderRow = { id: string; status: string | null; blanxer_status: string | null; customers: { email: string | null } | null }
+
+// Blanxer is read every 15 minutes (migration 0028).
+const LATE_AFTER_MS = 60 * 60 * 1000
+
+function currentTime(): Date {
+  return new Date()
 }
 
-const PAGE_SIZE = 200
-
-export default function EmailLogPage() {
-  const router = useRouter()
-  const failedOnly = useSearchParams().get('show') === 'failed'
-  const [loaded, setLoaded] = useState(false)
-  const [rows, setRows] = useState<EmailLogRow[]>([])
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [retrying, setRetrying] = useState<string | null>(null)
-  const [retryError, setRetryError] = useState<string | null>(null)
-
-  async function load() {
-    const supabase = createBrowserClient()
-    const { data, error } = await supabase
-      .from('email_log')
-      .select('id, sent_at, type, template_used, status, error_message, order_id, customers(name), orders(blanxer_order_number)')
-      .order('sent_at', { ascending: false })
-      .limit(PAGE_SIZE)
-    if (error) {
-      setLoadError(error.message)
-      return
-    }
-    setLoadError(null)
-    setRows((data ?? []) as unknown as EmailLogRow[])
-    setLoaded(true)
+export default async function EmailLogPage() {
+  await requireUser()
+  const now = currentTime()
+  const since = new Date(now.getTime() - HEALTH_DAYS * 24 * 60 * 60 * 1000).toISOString()
+  const service = createServiceClient()
+  const [log, orders, system, automatic, lastSync, stock] = await Promise.all([
+    fetchAllRows<HealthLog>(service, 'email_log', 'order_id, type, template_used, status, sent_at, error_message', 'sent_at', 'id', since),
+    fetchAllRows<OrderRow>(service, 'orders', 'id, status, blanxer_status, customers(email)', 'created_at', 'id', since),
+    service.from('system_status').select('zoho_connected, last_error').eq('id', true).single(),
+    service.from('automatic_emails').select('template, on_since'),
+    service.from('blanxer_sync_state').select('last_synced_at').eq('id', true).maybeSingle(),
+    // Only for the sample emails, so a problem here must not hide the log.
+    loadOfferStock(service, now).catch((): OfferStock => ({ rows: [], pages: [], belowPrice: [] })),
+  ])
+  const health = emailHealth(log, orders.flatMap((order): HealthOrder[] => (order.status ? [{ id: order.id, status: order.status, blanxer_status: order.blanxer_status, hasEmail: Boolean(order.customers?.email) }] : [])))
+  const today = nepalToday(now)
+  const sentToday = log.filter((row) => row.status === 'sent' && nepalToday(new Date(row.sent_at)) === today).length
+  const until = pausedUntil(log.filter((row) => row.status === 'failed'), now)
+  const finished = health.told + health.waiting + health.noAddress
+  const onSince = (template: OfferTemplate) => automatic.data?.find((row) => row.template === template)?.on_since ?? null
+  // The real emails for a made-up order, with today's stock.
+  const sample = (template: OfferTemplate) => {
+    const items = [{ name: 'Silicon', color: 'Black', variant: 'iPhone 15', unitPrice: 799, qty: 1, lineTotal: 799 }]
+    const offer = { code: template === 'delivered' ? 'BEE-SAMPLE' : null, endsAt: offerEnds(template, now).toISOString(), items: itemsToOffer(template, stock, items) }
+    const order = { blanxerOrderNumber: '1234', items, total: 899, customerName: 'Asha', address: 'Baneshwor, Kathmandu', offer }
+    return template === 'received' ? renderReceivedEmail(order, now) : renderTransactionalEmail('delivered', order)
   }
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data fetch on mount, not a render-triggered sync
-    load()
-  }, [])
-
-  async function retry(id: string) {
-    setRetrying(id)
-    setRetryError(null)
-    const res = await fetch('/api/email-log/retry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emailLogId: id }),
-    })
-    if (!res.ok) {
-      const body = await res.json().catch(() => null)
-      setRetryError(body?.error ?? 'Retry failed')
-    }
-    setRetrying(null)
-    await load()
-    // Today counts failed emails, so drop its kept copy.
-    router.refresh()
-  }
-
-  const toFix = openFailures(rows.filter((row) => row.type === 'transactional'))
-  const toFixIds = new Set(toFix.map((row) => row.id))
-  const shown = failedOnly ? toFix : rows
+  const emails: AutomaticEmail[] = [
+    { template: 'received', label: 'Order received', when: `When a new order with an email address arrives, with ${ACCESSORY_PERCENT}% off accessories until midnight`, onSince: onSince('received'), ...sample('received') },
+    { template: 'delivered', label: 'Delivered', when: `When Blanxer says delivered, with a ${CASE_PERCENT}% code for ${CASE_DESIGNS.join(' or ')}${stock.belowPrice.length > 0 ? `. Most recent ${stock.belowPrice.join(' and ')} orders were at a lower sale price, so check that no sale beats the code` : ''}`, onSince: onSince('delivered'), ...sample('delivered') },
+  ]
+  const lastRead = lastSync.data?.last_synced_at ?? null
+  const connected = system.data?.zoho_connected !== false
 
   return (
-    <div className="page">
-      <h1 className="text-2xl font-bold text-ink">Email log</h1>
-      <p className="mt-1 text-sm text-muted">The latest {PAGE_SIZE} emails sent to customers.</p>
-      <div className="segments my-5" role="group" aria-label="Which emails to show">
-        <Link replace href="/email-log" aria-current={!failedOnly} className={`segment ${failedOnly ? '' : 'segment-on'}`}>All emails</Link>
-        <Link replace href="/email-log?show=failed" aria-current={failedOnly} className={`segment ${failedOnly ? 'segment-on' : ''}`}>
-          To fix{loaded ? ` (${toFix.length})` : ''}
-        </Link>
+    <div className="page space-y-6">
+      <div>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl font-bold text-ink">Email log</h1>
+          <PageNotes
+            notes={[
+              `The figures at the top cover the last ${HEALTH_DAYS} days.`,
+              'The app can send Order received and Delivered by itself. Turning one on only covers orders from then on, and each order gets it once.',
+              'The Cancelled email is always sent by hand from the order. Returned orders get none.',
+              'Customers who unsubscribed get the order news without the discount.',
+              'After 9 PM, the accessory offer runs until midnight the next day.',
+              'Not told: open Orders and choose Email not sent to email those with an address. For the rest, ask for an email when taking the order.',
+              'A failed email stays under To fix until the same email goes out for that order.',
+              `Zoho sets no fixed number of emails a day, but it blocks a mailbox that sends many at once. After a block the app waits ${BLOCK_MINUTES} minutes before it sends again.`,
+              `Come-back emails from Retain Customer are limited to ${COMEBACK_DAILY_LIMIT} a day for the same reason.`,
+            ]}
+          />
+        </div>
+        <p className="mt-1 text-sm text-muted">Whether customers are hearing from you, and every email sent.</p>
       </div>
-      {loadError && <p role="alert" className="alert-error mb-4">{loadError}</p>}
-      {retryError && <p role="alert" className="alert-error mb-4">{retryError}</p>}
 
-      {shown.length > 0 ? (
-        <div className="table-shell">
-          <table>
-            <thead>
-              <tr>
-                <th className="max-md:hidden">Sent</th>
-                <th>Order</th>
-                <th className="max-md:hidden">Customer</th>
-                <th>Email</th>
-                <th>Result</th>
-                <th><span className="sr-only">Retry</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap text-ink-soft max-md:hidden">{formatNepalTime(r.sent_at)}</td>
-                  <td>{r.orders ? <Link className="text-link" href={`/orders/${r.order_id}`}>#{r.orders.blanxer_order_number}</Link> : '—'}</td>
-                  <td className="text-ink-soft max-md:hidden">{r.customers?.name ?? '—'}</td>
-                  <td className="text-ink-soft">{r.type === 'marketing' ? `Campaign: ${r.template_used}` : (ORDER_STATUS_LABEL[r.template_used as OrderStatus] ?? r.template_used)}
-                    <span className="mt-0.5 block text-xs text-muted md:hidden">{r.customers?.name}</span>
-                    <span className="block text-xs text-muted md:hidden">{formatNepalTime(r.sent_at)}</span>
-                  </td>
-                  <td className="md:min-w-40">
-                    <span className={r.status === 'sent' ? 'badge-success' : 'badge-danger'}>{r.status === 'sent' ? 'Sent' : 'Failed'}</span>
-                    {r.status === 'failed' && (
-                      <span className="mt-1 block text-xs text-muted">
-                        {r.type === 'transactional' && !toFixIds.has(r.id) ? 'Sent or tried again since.' : r.error_message}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    {toFixIds.has(r.id) && (
-                      <button disabled={retrying === r.id} onClick={() => retry(r.id)} className="btn-outline">
-                        {retrying === r.id ? 'Retrying…' : 'Retry'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="card text-center">
-          {!loaded ? (
-            <p role="status" className="text-ink-soft">{loadError ? 'The emails couldn’t be loaded.' : 'Loading emails…'}</p>
-          ) : failedOnly ? (
-            <p className="text-ink-soft">Every email has gone out. Nothing to fix.</p>
-          ) : (
-            <>
-              <p className="text-ink-soft">No emails sent yet.</p>
-              <p className="mt-1 text-sm text-muted">Emails sent from an order show up here.</p>
-            </>
-          )}
-        </div>
-      )}
+      {!connected && <p role="alert" className="alert-error">Zoho isn&apos;t connected, so no email can go out. {system.data?.last_error}</p>}
+      {until && <p role="alert" className="alert-error">Zoho has paused this mailbox for sending too much at once. The app sends again after {formatNepalTime(until.toISOString())}.</p>}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Sending" value={!connected ? 'Not connected' : until ? 'Paused' : 'Working'} tone={!connected || until ? 'negative' : 'positive'} note={`${formatCount(sentToday)} sent today, ${formatCount(health.sent)} in ${HEALTH_DAYS} days`} />
+        <StatTile label="Customers told" value={finished > 0 ? formatPercent((health.told / finished) * 100) : '—'} note={`${formatCount(health.told)} of ${formatCount(finished)} finished orders`} />
+        <StatTile label="Not told" value={formatCount(health.waiting + health.noAddress)} note={`${formatCount(health.waiting)} have an email address, ${formatCount(health.noAddress)} don't`} />
+        <StatTile label="Failed" value={formatCount(health.failed)} note={health.reasons.length > 0 ? health.reasons.map((r) => `${r.reason}: ${formatCount(r.count)}`).join('. ') : 'None'} />
+      </div>
+
+      <AutomaticEmails emails={emails} note={lastRead === null ? 'Sent soon after each read of Blanxer.' : now.getTime() - Date.parse(lastRead) > LATE_AFTER_MS ? `Blanxer is being read late, so these emails will be late too. Last read ${formatNepalTime(lastRead)}.` : `Sent soon after each read of Blanxer. Last read ${formatNepalTime(lastRead)}.`} />
+
+      <Suspense>
+        <EmailList />
+      </Suspense>
     </div>
   )
 }

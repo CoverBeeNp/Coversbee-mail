@@ -30,18 +30,18 @@ describe('buildTodos', () => {
     const todos = buildTodos({ ...quiet, lateOrders: 3, unsentEmails: 5 })
     expect(todos.map((t) => [t.label, t.count, t.href])).toEqual([
       ['Chase late orders', 3, '/overview#late'],
-      ['Send status emails', 5, '/orders?email=unsent'],
+      ['Send order emails', 5, '/orders?email=unsent'],
     ])
   })
 
   it('asks for last month\'s statement when it is missing', () => {
     expect(buildTodos({ ...quiet, statementMonths: [] })).toEqual([
-      { group: 'Finance', label: 'Enter the September 2026 bank balance', count: null, href: '/finance/statements' },
+      { group: 'Finance', label: 'Close September 2026', count: null, href: '/finance/statements/2026-09/close' },
     ])
   })
 
   it('handles the turn of the year', () => {
     const todos = buildTodos({ ...quiet, statementMonths: [], now: new Date('2027-01-05T12:00:00Z') })
-    expect(todos[0].label).toBe('Enter the December 2026 bank balance')
+    expect(todos[0].label).toBe('Close December 2026')
   })
 })

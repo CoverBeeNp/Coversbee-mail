@@ -6,10 +6,10 @@ import { createBrowserClient } from '@/lib/supabase/client'
 import { ORDER_STATUS_LABEL, blanxerStatusLabel, itemVariantLabel, type OrderItem, type OrderStatus } from '@/lib/types'
 import { formatDate, formatNepalTime, formatRupees } from '@/lib/format'
 import { suggestedEmail } from '@/lib/orders/suggestedEmail'
+import { EMAILED_STATUSES, type EmailedStatus } from '@/lib/orders/orderEmails'
 import { isRecentForEmail } from '@/lib/orders/unsentEmails'
 import { OrderSteps } from '../../OrderSteps'
 
-const STATUSES: OrderStatus[] = ['received', 'dispatched', 'out_for_delivery', 'delivered', 'cancelled']
 
 type OrderDetail = {
   id: string
@@ -43,7 +43,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const [recent, setRecent] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   // An email goes straight to the customer, so it's picked first and sent after a second click.
-  const [picked, setPicked] = useState<OrderStatus | null>(null)
+  const [picked, setPicked] = useState<EmailedStatus | null>(null)
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -81,7 +81,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     void load()
   }, [load])
 
-  async function send(status: OrderStatus) {
+  async function send(status: EmailedStatus) {
     setSending(true)
     setMessage(null)
     try {
@@ -113,7 +113,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   const items = order.parsed_items ?? []
   const sent = emails.filter((email) => email.status === 'sent').map((email) => email.template_used as OrderStatus)
   const suggested = order.status ? suggestedEmail(order.status, order.blanxer_status, sent, recent) : null
-  const others = STATUSES.filter((status) => status !== suggested)
+  const others = EMAILED_STATUSES.filter((status) => status !== suggested)
 
   return (
     <div className="page-narrow space-y-6">
@@ -158,7 +158,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                       Send {ORDER_STATUS_LABEL[suggested]} email
                     </button>
                   ) : (
-                    <p className="mt-2 text-sm text-ink-soft">No email is due for this order.</p>
+                    <p className="mt-2 text-sm text-ink-soft">
+                      {order.status === 'delivered' || order.status === 'cancelled' ? 'No email is due for this order.' : 'The Delivered email is due once Blanxer says the order has arrived.'}
+                    </p>
                   )}
                   <details className="mt-4 text-sm">
                     <summary className="cursor-pointer text-muted hover:text-ink">Send a different email</summary>

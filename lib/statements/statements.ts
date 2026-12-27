@@ -2,15 +2,13 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
-import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
-import { monthlySummary } from '@/lib/analytics/monthly'
-import { profitMarginPercent } from '@/lib/analytics/margin'
-import { productPerformance, type ProductPerformance } from '@/lib/analytics/products'
-import { colorPerformance, type ColorPerformance } from '@/lib/analytics/colorPerformance'
-import { deviceModelPerformance, type DeviceModelPerformance } from '@/lib/analytics/deviceModels'
-import { expenseBreakdown, type ExpenseBreakdownRow } from '@/lib/analytics/expenseBreakdown'
-import { nepalToday } from '@/lib/metrics/dailyMetrics'
-import { lastDayOf, nextMonthKey, previousMonthKey } from './monthKey'
+import type { ProductPerformance } from '@/lib/analytics/products'
+import type { ColorPerformance } from '@/lib/analytics/colorPerformance'
+import type { DeviceModelPerformance } from '@/lib/analytics/deviceModels'
+import type { ExpenseBreakdownRow } from '@/lib/analytics/expenseBreakdown'
+import { nepalToday } from '@/lib/nepalTime'
+import { buildStatement } from './buildStatement'
+import { nextMonthKey } from './monthKey'
 
 export type StatementSummary = {
   month: string
@@ -110,15 +108,6 @@ export async function deleteStatement(month: string): Promise<void> {
   if (error) throw error
 }
 
-type OrderRow = {
-  status: string
-  total: number | null
-  delivery_charge: number | null
-  created_at: string
-  parsed_items: { name: string; color: string | null; variant: string | null; qty: number; lineTotal: number }[] | null
-}
-type ExpenseRow = { amount: number; expense_date: string; category: { name: string } | null }
-
 // Saves the bank balance at the end of a month. The first time, it also locks
 // that month's statement. After that only the balance changes: the statement's
 // own figures stay as they were. Returns a message for staff, or null when saved.
@@ -132,86 +121,12 @@ export async function saveMonthEndBalance(month: string, balance: number, return
   const supabase = createServiceClient()
   const { data: updated, error } = await supabase.from('monthly_statements').update({ closing_balance: balance }).eq('month', month).select('month')
   if (error) return `Couldn't save: ${error.message}`
-  if (updated.length === 0) await createStatement(supabase, month, balance, returnAmount)
+  if (updated.length === 0) {
+    const { error: insertError } = await supabase.from('monthly_statements').insert(await buildStatement(supabase, month, balance, returnAmount))
+    if (insertError) throw insertError
+  }
 
   // The next month starts from this balance.
   const { error: nextError } = await supabase.from('monthly_statements').update({ opening_balance: balance }).eq('month', nextMonthKey(month))
   return nextError ? `Saved, but the next month's opening balance wasn't updated: ${nextError.message}` : null
-}
-
-async function createStatement(supabase: ReturnType<typeof createServiceClient>, month: string, closingBalance: number, returnAmount: number): Promise<void> {
-  const { data: before, error: beforeError } = await supabase
-    .from('monthly_statements')
-    .select('closing_balance')
-    .eq('month', previousMonthKey(month))
-    .maybeSingle()
-  if (beforeError) throw beforeError
-
-  const [loadedOrders, allExpenses] = await Promise.all([
-    fetchAllRows<OrderRow>(supabase, 'orders', 'status:blanxer_status, total, delivery_charge, created_at, parsed_items', 'created_at'),
-    fetchAllRows<ExpenseRow>(supabase, 'expenses', 'amount, expense_date, category:expense_categories(name)', 'expense_date'),
-  ])
-
-  // By Nepal day, as daily_metrics counts, so a statement agrees with the Data page.
-  const allOrders = loadedOrders.map((o) => ({ ...o, created_at: nepalToday(new Date(o.created_at)) }))
-
-  const monthly = monthlySummary(
-    // Delivery charge is money collected on the customer's behalf for the
-    // courier, not revenue this store earned — Blanxer's own dashboard
-    // excludes it, so revenue here is order total net of that charge.
-    allOrders.map((o) => ({
-      total: (o.total ?? 0) - (o.delivery_charge ?? 0),
-      status: o.status,
-      createdAt: o.created_at,
-      parsedItems: o.parsed_items ?? [],
-    })),
-    allExpenses.map((e) => ({ amount: e.amount, expenseDate: e.expense_date }))
-  )
-  const current = monthly.find((m) => m.month === month)
-  const revenue = current?.revenue ?? 0
-  // Offer/return amounts aren't logged as regular expenses, so staff can
-  // fold one in by hand at generation time — it's added on top of whatever
-  // the expenses table already recorded for the month.
-  const expenses = (current?.expenses ?? 0) + returnAmount
-  const profit = revenue - expenses
-
-  const previous = monthly.find((m) => m.month === previousMonthKey(month))
-
-  const monthOrders = allOrders
-    .filter((o) => o.created_at.slice(0, 7) === month)
-    .map((o) => ({ status: o.status, parsedItems: o.parsed_items ?? [] }))
-  const monthExpenses = allExpenses.filter((e) => e.expense_date.slice(0, 7) === month)
-
-  const marginPercent = profitMarginPercent(revenue, profit)
-  const categoryBreakdown = expenseBreakdown(
-    monthExpenses.map((e) => ({ categoryName: e.category?.name ?? 'Uncategorized', amount: e.amount }))
-  )
-  if (returnAmount > 0) {
-    categoryBreakdown.push({ categoryName: 'Offer/return adjustment', total: returnAmount })
-    categoryBreakdown.sort((a, b) => b.total - a.total)
-  }
-  const topProducts = productPerformance(monthOrders).slice(0, 5)
-  const topColors = colorPerformance(monthOrders).slice(0, 5)
-  const topDeviceModels = deviceModelPerformance(monthOrders).slice(0, 5)
-
-  const { error: insertError } = await supabase
-    .from('monthly_statements')
-    .insert({
-      month,
-      revenue,
-      expenses,
-      profit,
-      margin_percent: marginPercent,
-      prev_month_revenue: previous?.revenue ?? null,
-      prev_month_profit: previous?.profit ?? null,
-      opening_balance: before?.closing_balance ?? null,
-      closing_balance: closingBalance,
-      balance_as_of: `${lastDayOf(month)}T12:00:00Z`,
-      return_amount: returnAmount,
-      category_breakdown: categoryBreakdown,
-      top_products: topProducts,
-      top_colors: topColors,
-      top_device_models: topDeviceModels,
-    })
-  if (insertError) throw insertError
 }

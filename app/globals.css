@@ -148,12 +148,29 @@ body {
        centers it via `margin: auto`) — restore it explicitly. */
     @apply w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-lg m-auto;
   }
+  .modal-wide {
+    @apply w-[calc(100%-2rem)] max-w-xl p-0;
+  }
   .modal-dialog::backdrop {
     @apply bg-ink/40;
   }
 }
 
 @media print {
+  @page {
+    margin: 12mm;
+  }
+  /* Smaller type, so a report keeps its two columns on A4. */
+  html {
+    font-size: 12px;
+  }
+  body {
+    background: #fff;
+  }
+  /* Browsers drop backgrounds in print, which would lose the bars. */
+  * {
+    print-color-adjust: exact;
+  }
   .card {
     border-color: #d8d5cc;
   }

@@ -93,6 +93,22 @@ export function slowTotal(styles: SlowStyle[]): SlowTotal {
   return total
 }
 
+// The money in slow stock by how long since it sold.
+export function costByAge(styles: SlowStyle[]): Record<SlowAge, number> {
+  const ages = { recent: 0, long: 0, none: 0 }
+  for (const style of styles) ages[style.age] += style.cost ?? 0
+  return ages
+}
+
+// What styles with both a cost and a price would bring in at full price, and
+// how much could come off before they sell below cost.
+export function discountRoom(styles: SlowStyle[]): { fullPrice: number; percent: number | null } {
+  const known = styles.filter((s) => s.cost !== null && s.price)
+  const fullPrice = known.reduce((sum, s) => sum + s.units * s.price!, 0)
+  const cost = known.reduce((sum, s) => sum + s.cost!, 0)
+  return { fullPrice, percent: fullPrice > cost ? (1 - cost / fullPrice) * 100 : null }
+}
+
 export type SlowGroupBy = 'design' | 'phone'
 
 export function slowGroupNames(style: SlowStyle, by: SlowGroupBy): string[] {
@@ -102,11 +118,11 @@ export function slowGroupNames(style: SlowStyle, by: SlowGroupBy): string[] {
 
 // Most money first. By phone, a case that fits several is under each of them,
 // so never add the phones up.
-export function slowGroups(styles: SlowStyle[], by: SlowGroupBy): ({ name: string } & SlowTotal)[] {
+export function slowGroups(styles: SlowStyle[], by: SlowGroupBy): ({ name: string; ages: Record<SlowAge, number> } & SlowTotal)[] {
   const groups = new Map<string, SlowStyle[]>()
   for (const style of styles) for (const name of slowGroupNames(style, by)) groups.set(name, [...(groups.get(name) ?? []), style])
   return [...groups.entries()]
-    .map(([name, members]) => ({ name, ...slowTotal(members) }))
+    .map(([name, members]) => ({ name, ...slowTotal(members), ages: costByAge(members) }))
     .sort((a, b) => b.cost - a.cost || b.units - a.units || a.name.localeCompare(b.name))
 }
 

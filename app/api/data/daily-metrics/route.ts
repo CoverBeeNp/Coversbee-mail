@@ -1,3 +1,4 @@
+import { nepalToday } from '@/lib/nepalTime'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth/requireStaff'
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const csv = dailyMetricsCsv(await loadDailyMetrics(createServiceClient()))
-    const today = new Date().toISOString().slice(0, 10)
+    const today = nepalToday(new Date())
     return new NextResponse(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',

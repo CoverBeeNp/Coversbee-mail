@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toRestockRow, type RestockRow } from './restock'
-import { lastSaleByName, slowCsv, slowGroups, slowStyles, slowTotal } from './slowStock'
+import { costByAge, discountRoom, lastSaleByName, slowCsv, slowGroups, slowStyles, slowTotal } from './slowStock'
 
 const TODAY = '2026-12-25'
 
@@ -62,5 +62,26 @@ describe('totals', () => {
   })
   it('exports the list', () => {
     expect(slowCsv(styles).split('\r\n')[1]).toBe('Silicon,Black,iPhone 15,3,None on record,900,600')
+  })
+})
+
+describe('money in slow stock', () => {
+  const styles = slowStyles(
+    [
+      row({ variant_id: 'a', stock: 3, last_sale_day: '2026-08-01' }),
+      row({ variant_id: 'b', stock: 1, option_name: 'Pink/iPhone 14' }),
+      row({ variant_id: 'c', stock: 5, option_name: 'Blue/iPhone 13', cost_per_item: null }),
+    ],
+    new Map(),
+    TODAY
+  )
+  it('splits the cost by age', () => {
+    expect(costByAge(styles)).toEqual({ recent: 600, long: 0, none: 200 })
+  })
+  it('works out the discount from styles with a cost and a price', () => {
+    const room = discountRoom(styles)
+    expect(room.fullPrice).toBe(3600)
+    expect(room.percent).toBeCloseTo(77.8, 1)
+    expect(discountRoom([]).percent).toBeNull()
   })
 })

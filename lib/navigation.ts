@@ -11,7 +11,7 @@ export const NAV_GROUPS: NavGroup[] = [
     links: [
       { href: '/orders', label: 'Orders' },
       { href: '/orders/outside-blanxer', label: 'Orders outside Blanxer' },
-      { href: '/customers', label: 'Customers', children: [{ href: '/customers/retain', label: 'Retain Customer' }] },
+      { href: '/customers', label: 'Customers', children: [{ href: '/customers/retain', label: 'Retain Customer' }, { href: '/customers/codes', label: 'Discount codes' }] },
       { href: '/email-log', label: 'Email log' },
     ],
   },

@@ -1,4 +1,5 @@
 import type { MonthlySummary } from '@/lib/analytics/monthly'
+import type { BankTiming } from './paidBy'
 import { nextMonthKey, previousMonthKey } from './monthKey'
 
 // A month matches when the bank moved within this many rupees of what the data
@@ -10,8 +11,13 @@ export type SavedBalance = { month: string; closingBalance: number; returnAmount
 export type LedgerMonth = {
   month: string
   revenue: number
+  // What left the bank: paid by the business or paid back by it, returns included.
   expenses: number
-  // Revenue less expenses as entered now, not as locked in the statement.
+  // Expenses someone paid themselves, which never left the bank.
+  paidByOthers: number
+  // Money returned this month to people who paid an expense themselves.
+  paidBack: number
+  // Revenue less the expenses that left the bank, as entered now, not as locked in the statement.
   dataLeft: number
   endBalance: number | null
   // From the balance at the end of the month before. Null until both are known.
@@ -25,7 +31,7 @@ export type LedgerMonth = {
 
 // Every month from the first with figures or a balance up to `last`, oldest
 // first, quiet months included so no month is skipped when balances are entered.
-export function monthLedger(months: MonthlySummary[], saved: SavedBalance[], last: string): LedgerMonth[] {
+export function monthLedger(months: MonthlySummary[], saved: SavedBalance[], last: string, timing: Pick<BankTiming, 'byOthers' | 'paidBack'> = { byOthers: new Map(), paidBack: new Map() }): LedgerMonth[] {
   const data = new Map(months.map((m) => [m.month, m]))
   const balances = new Map(saved.map((s) => [s.month, s]))
   const first = [...data.keys(), ...balances.keys()].sort()[0]
@@ -34,7 +40,10 @@ export function monthLedger(months: MonthlySummary[], saved: SavedBalance[], las
     const balance = balances.get(month)
     const revenue = data.get(month)?.revenue ?? 0
     // Returns typed in with the statement left the bank but aren't in Expenses.
-    const expenses = (data.get(month)?.expenses ?? 0) + (balance?.returnAmount ?? 0)
+    const allExpenses = (data.get(month)?.expenses ?? 0) + (balance?.returnAmount ?? 0)
+    const paidByOthers = timing.byOthers.get(month) ?? 0
+    const paidBack = timing.paidBack.get(month) ?? 0
+    const expenses = allExpenses - paidByOthers + paidBack
     const dataLeft = revenue - expenses
     const before = balances.get(previousMonthKey(month))
     const change = balance && before ? balance.closingBalance - before.closingBalance : null
@@ -43,12 +52,14 @@ export function monthLedger(months: MonthlySummary[], saved: SavedBalance[], las
       month,
       revenue,
       expenses,
+      paidByOthers,
+      paidBack,
       dataLeft,
       endBalance: balance?.closingBalance ?? null,
       change,
       difference,
       matches: difference !== null && Math.abs(difference) <= MATCH_WITHIN,
-      outOfDate: balance !== undefined && Math.abs(balance.profit - dataLeft) >= 1,
+      outOfDate: balance !== undefined && Math.abs(balance.profit - (revenue - allExpenses)) >= 1,
     })
   }
   return rows

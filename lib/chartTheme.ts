@@ -31,6 +31,8 @@ export const CHART = {
 export const SHADES = {
   count: ['#b9b2a3', '#948d7d', '#706a5d', '#504a3f', '#2f2c25'],
   revenue: ['#dda038', '#bd7d16', '#9a610e', '#754607', '#4f2f03'],
+  // Slow stock by how long since it sold, added 2026-12-27.
+  slow: ['#d39a7e', '#b56a45', '#7a3a1f'],
   loss: ['#e08a80', '#cf5f52', '#b03226', '#861f15', '#5a110b'],
 } as const
 

@@ -1,5 +1,7 @@
-# Syncs Blanxer orders and Meta ad figures every 30 minutes, so the data stays
-# fresh with nobody in the app. Calls the app's /api/cron routes with the
+# Syncs Blanxer orders and Meta ad figures, and sends the automatic emails, with
+# nobody in the app. Set to every 30 minutes, but GitHub really runs it every 4
+# to 7 hours, so migration 0028 also calls the Blanxer and email routes every 15
+# minutes from the database. Calls the app's /api/cron routes with the
 # shared secret. GitHub may start a scheduled run a few minutes late, and
 # pauses schedules in repositories with no commits for 60 days.
 #
@@ -33,6 +35,17 @@ jobs:
           body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
             -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/blanxer")
           echo "$body" | jq '{ok, imported, updated, remaining, rawRemaining, products, errors: (.errors | length)}'
+          echo "$body" | jq -e '.ok == true' > /dev/null
+
+      - name: Send automatic emails
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          body=$(curl --silent --show-error --fail-with-body --max-time 70 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/emails")
+          echo "$body" | jq '{ok, sent, failed, paused}'
           echo "$body" | jq -e '.ok == true' > /dev/null
 
       - name: Sync Meta ad figures

@@ -7,11 +7,11 @@ An internal tool for CoversBee staff. It keeps every Blanxer order and its custo
 ## What it does
 
 - **Today:** what needs doing now (orders to dispatch, late orders, unsent emails, failed sends) and how the month is going against the sales target.
-- **Orders and customers:** every Blanxer order, with status emails (received → dispatched → out for delivery → delivered, or cancelled) sent from the store's Zoho mailbox. Every send is logged, and a failed one can be retried from the Email log. Retain Customer lists people who haven't ordered in a while.
+- **Orders and customers:** every Blanxer order, with emails to the customer from the store's Zoho mailbox. Order received (with 5% off accessories until midnight) and Delivered (with a personal 20% code for slow-selling cases, valid two weeks) can be sent by the app, each with its own switch in the Email log. Cancelled is sent by staff. Codes from customers' screenshots are checked under Customers → Discount codes. The Email log shows whether customers are being told and why emails failed, and a failed one can be retried there. Retain Customer lists people who haven't ordered in a while, sends them a come-back email one at a time, and shows who ordered again.
 - **Data (Finance):** revenue, expenses, profit and margin for any date range; returns, new and returning customers, delivery speed, seasonality, top products, colours and device models; a daily figures CSV.
 - **Ads & sales:** Instagram boost spend (USD) next to sales: cost per conversation, sales per $1, the path from views to orders, higher- and lower-spend weeks compared, every boost, and a monthly table.
 - **Restock and slow stock:** what to reorder, starting from the phone model, and which stock hasn't sold in 90 days with the money in it.
-- **Expenses and statements:** expense tracking, orders made outside Blanxer, and a bank balance for each month end, compared with the sales and expenses recorded, with locked monthly statements to print or export.
+- **Expenses and statements:** expense tracking, orders made outside Blanxer, and a bank balance for each month end, compared with the sales and expenses recorded, with locked monthly statements to print or export. Closing a month records its last costs (ads from Meta's figures, salary, Daraz sales) and makes its report.
 
 Staff sign in with a Supabase account. There's no public signup, and every page and API route needs a login except the customer unsubscribe link, password reset and the scheduled sync routes (which check a secret instead).
 
@@ -58,14 +58,14 @@ flowchart LR
 - **Meta ad figures** are read per boost per day from both ad accounts (`raw_meta_ad_insights`), at most every 6 hours, re-reading the last 28 days because Meta revises them.
 - **Three data layers, all in Postgres:** raw tables keep each source's payload as sent; `stg_*` views turn them into clean rows with each business rule written once (what counts as revenue, the Nepal day, order channel, missing costs); report views such as `daily_metrics` add them up for pages and the CSV. Every table and view is described in [docs/data-model.md](docs/data-model.md).
 - **Two order statuses.** `blanxer_status` is Blanxer's own status and drives revenue (Cancelled and Returned don't count, and the delivery charge is left out). `status` is the app's email workflow status: Delivered and Cancelled always apply, and in-between statuses only move forward. A null `status` means the order isn't in the workflow (historical orders and sales outside Blanxer).
-- **Money:** sales are in rupees; ad spend stays in US dollars, as Meta bills it. Statements are frozen once generated.
+- **Money:** sales are in rupees; ad spend stays in US dollars, as Meta bills it, except that closing a month records it in Expenses in rupees at the rate staff give. Statements are frozen once generated.
 
 ### Automation (GitHub Actions)
 
 | Workflow | When | What |
 | --- | --- | --- |
 | `ci.yml` | Every PR and push to `master` | Unit tests, types, lint, build; then every migration on a real local Supabase Postgres, the view tests in `supabase/tests`, and a check that `lib/database.types.ts` matches the migrations. |
-| `sync.yml` | Every 30 minutes, or by hand | Calls `/api/cron/blanxer` and `/api/cron/meta` with `CRON_SECRET`. |
+| `sync.yml` | Set to every 30 minutes, really every 4 to 7 hours, or by hand | Calls `/api/cron/blanxer`, `/api/cron/emails` and `/api/cron/meta` with `CRON_SECRET`. |
 | `migrate.yml` | PRs that add a migration; push to `master` | Shows a dry run on the PR, applies new migrations on merge. Migrations must be additive and numbered after the latest one. |
 
 ### Where things are
@@ -111,6 +111,8 @@ Copy `.env.example` to `.env.local` and fill in. In production they're set in Ve
 | `NEXT_PUBLIC_APP_URL` | The app's own public URL (e.g. `https://coversbee-mail.vercel.app`, or `http://localhost:3000` locally), used for the logo, unsubscribe and password reset links in emails. |
 
 GitHub Actions also needs, under the repository's **Settings → Secrets and variables → Actions**: secrets `CRON_SECRET` and `SUPABASE_DB_URL` (Supabase → Connect → Session pooler, with the password filled in), and variable `APP_URL`.
+
+The database also calls the Blanxer and email routes every 15 minutes (migration 0028), because GitHub's schedule is too slow for emails. It does nothing until the secret is stored once, in Supabase's SQL editor, with the same value as `CRON_SECRET`: `select vault.create_secret('<CRON_SECRET>', 'cron_secret');`
 
 ## Running locally
 
@@ -167,7 +169,7 @@ If the refresh token is ever revoked, the app sets `system_status.zoho_connected
 
 ### Zoho sending limits
 
-Zoho Mail caps outgoing external mail at 50–500 emails an hour on a rolling basis, depending on sender reputation, and blocks bursts even under that cap with `550 5.4.6 Unusual sending activity detected`. This is why bulk campaigns were removed on 2026-10-31 (their tables stay as a record of past sends). Order status emails go out one at a time and aren't affected. If sending is ever blocked, `mail.zoho.com/mailadmin` has a self-service unblock.
+Zoho Mail caps outgoing external mail at 50–500 emails an hour on a rolling basis, depending on sender reputation, and blocks bursts even under that cap with `550 5.4.6 Unusual sending activity detected`. This is why bulk campaigns were removed on 2026-10-31 (their tables stay as a record of past sends). Order emails and come-back emails go out one at a time, come-back emails are limited to 10 a day, and the app stops sending for an hour after a block. If sending is ever blocked, `mail.zoho.com/mailadmin` has a self-service unblock.
 
 ## Password reset
 

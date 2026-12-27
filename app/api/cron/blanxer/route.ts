@@ -11,7 +11,8 @@ export const maxDuration = 60
 const TIME_BUDGET_MS = 45_000
 
 // The scheduled Blanxer sync (.github/workflows/sync.yml), the same work as
-// the staff route app/api/blanxer/sync-orders. It never sends email.
+// the staff route app/api/blanxer/sync-orders. It never sends email:
+// app/api/cron/emails does that afterwards.
 export async function POST(request: NextRequest) {
   if (!isCronRequest(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 

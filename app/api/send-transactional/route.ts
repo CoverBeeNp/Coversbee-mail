@@ -3,25 +3,28 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth/requireStaff'
 import { sendEmail } from '@/lib/zoho/client'
 import { renderTransactionalEmail } from '@/lib/zoho/templates'
-import type { OrderStatus } from '@/lib/types'
-
-const VALID_STATUSES: OrderStatus[] = ['received', 'dispatched', 'out_for_delivery', 'delivered', 'cancelled']
+import { hasUnsubscribed } from '@/lib/customers/unsubscribed'
+import { deliveredOffer } from '@/lib/offers/orderOffer'
+import { sendingPaused } from '@/lib/zoho/block'
+import { isEmailedStatus } from '@/lib/orders/orderEmails'
 
 export async function POST(request: NextRequest) {
   const user = await requireStaff(request)
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { orderId, status } = (await request.json()) as { orderId: string; status: OrderStatus }
+  const { orderId, status } = (await request.json()) as { orderId: string; status: string }
 
-  if (!VALID_STATUSES.includes(status)) {
-    return NextResponse.json({ ok: false, error: `Invalid status "${status}"` }, { status: 400 })
+  if (!isEmailedStatus(status)) {
+    return NextResponse.json({ ok: false, error: `There is no email for "${status}"` }, { status: 400 })
   }
 
   const supabase = createServiceClient()
+  const paused = await sendingPaused(supabase, new Date())
+  if (paused) return NextResponse.json({ ok: false, error: paused }, { status: 409 })
 
   const { data: order, error } = await supabase
     .from('orders')
-    .select('id, status, blanxer_order_number, parsed_items, total, address, tracking_url, customer_id, customers(name, email)')
+    .select('id, status, blanxer_order_number, parsed_items, total, address, customer_id, customers(name, email)')
     .eq('id', orderId)
     .single()
   if (error || !order) return NextResponse.json({ ok: false, error: 'Order not found' }, { status: 404 })
@@ -39,16 +42,19 @@ export async function POST(request: NextRequest) {
   const customer = (order as unknown as { customers: { name: string | null; email: string | null } | null }).customers
 
   try {
+    if (!customer?.email) throw new Error('Customer has no email on file')
+    const offer = status === 'delivered'
+      ? await deliveredOffer(supabase, { id: order.id, customerId: order.customer_id, items: (order.parsed_items ?? []) as never }, !(await hasUnsubscribed(supabase, customer.email)), new Date())
+      : null
     const { subject, html } = renderTransactionalEmail(status, {
       blanxerOrderNumber: order.blanxer_order_number,
       items: (order.parsed_items ?? []) as never,
       total: order.total,
       customerName: customer?.name ?? null,
       address: order.address,
-      trackingUrl: order.tracking_url,
       customerId: order.customer_id,
+      offer,
     })
-    if (!customer?.email) throw new Error('Customer has no email on file')
     const result = await sendEmail(supabase, { to: customer.email, subject, htmlBody: html })
     await supabase.from('orders').update({ status, status_updated_at: new Date().toISOString() }).eq('id', orderId)
     await supabase.from('email_log').insert({

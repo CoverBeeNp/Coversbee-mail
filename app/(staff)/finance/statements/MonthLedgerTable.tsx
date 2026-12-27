@@ -10,6 +10,7 @@ import { formatDate, formatMonthLong, formatRupees } from '@/lib/format'
 import { gapText } from './gapText'
 
 const COLUMNS = 6
+const MONTHS_WITHOUT_BALANCES = 6
 
 type CurrentMonth = { month: string; balance: number; updatedAt: string; dataLeft: number }
 
@@ -18,11 +19,22 @@ function money(value: number | null): string {
 }
 
 // Newest first. Each ended month takes its balance in place.
-export function MonthLedgerTable({ rows, current }: { rows: LedgerMonth[]; current: CurrentMonth }) {
+export function MonthLedgerTable({ rows, closed, toClose, current }: { rows: LedgerMonth[]; closed: string[]; toClose: string; current: CurrentMonth }) {
   const [editing, setEditing] = useState<string | null>(null)
+  const [earlier, setEarlier] = useState(false)
+  // Months before the first balance have nothing to compare, so they start hidden.
+  const first = rows.findIndex((row) => row.endBalance !== null)
+  const hidden = first === -1 ? Math.max(0, rows.length - MONTHS_WITHOUT_BALANCES) : first
+  const listed = earlier ? rows : rows.slice(hidden)
+  const compared = rows.filter((row) => row.difference !== null)
+  const matching = compared.filter((row) => row.matches).length
+  const widest = Math.max(0, ...compared.map((row) => Math.abs(row.difference!)))
   return (
     <section className="table-shell">
-      <h2 className="border-b border-line px-4 py-3 font-semibold text-ink">Month by month</h2>
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="font-semibold text-ink">Month by month</h2>
+        {compared.length > 0 && <p className="text-sm text-muted">The bank agrees with our data in {matching} of the {compared.length} {compared.length === 1 ? 'month' : 'months'} compared.</p>}
+      </div>
       <table>
         <thead>
           <tr>
@@ -43,27 +55,34 @@ export function MonthLedgerTable({ rows, current }: { rows: LedgerMonth[]; curre
             <td className="text-sm text-muted">After it ends</td>
             <td className="max-md:hidden" />
           </tr>
-          {[...rows].reverse().map((row) =>
+          {[...listed].reverse().map((row) =>
             editing === row.month ? (
               <tr key={row.month}>
                 <td colSpan={COLUMNS}><BalanceForm row={row} onDone={() => setEditing(null)} /></td>
               </tr>
             ) : (
-              <LedgerRow key={row.month} row={row} onEdit={() => setEditing(row.month)} />
+              <LedgerRow key={row.month} row={row} widest={widest} closed={closed.includes(row.month)} closeNext={row.month === toClose} onEdit={() => setEditing(row.month)} />
             )
           )}
         </tbody>
       </table>
+      {hidden > 0 && (
+        <div className="border-t border-line px-4 py-3">
+          <button type="button" className="text-link text-sm" onClick={() => setEarlier((on) => !on)}>
+            {earlier ? 'Hide earlier months' : `Show ${hidden} earlier ${hidden === 1 ? 'month' : 'months'} without a balance`}
+          </button>
+        </div>
+      )}
     </section>
   )
 }
 
-function LedgerRow({ row, onEdit }: { row: LedgerMonth; onEdit: () => void }) {
+function LedgerRow({ row, widest, closed, closeNext, onEdit }: { row: LedgerMonth; widest: number; closed: boolean; closeNext: boolean; onEdit: () => void }) {
   const name = formatMonthLong(row.month)
   const actions = (
     <span className="flex gap-4 whitespace-nowrap md:justify-end">
-      {row.endBalance !== null && <button type="button" className="text-link" onClick={onEdit} aria-label={`Edit the balance for ${name}`}>Edit</button>}
-      {row.endBalance !== null && <Link className="text-link" href={`/finance/statements/${row.month}`} aria-label={`Open the ${name} statement`}>Statement</Link>}
+      {row.endBalance !== null && !closed && <button type="button" className="text-link" onClick={onEdit} aria-label={`Edit the balance for ${name}`}>Edit</button>}
+      {row.endBalance !== null && <Link className="text-link" href={`/finance/statements/${row.month}`} aria-label={`Open the ${name} ${closed ? 'report' : 'statement'}`}>{closed ? 'Report' : 'Statement'}</Link>}
     </span>
   )
   return (
@@ -77,20 +96,37 @@ function LedgerRow({ row, onEdit }: { row: LedgerMonth; onEdit: () => void }) {
       </td>
       <td className="num whitespace-nowrap">
         {row.endBalance === null
-          ? <button type="button" className="text-link" onClick={onEdit} aria-label={`Add the balance for ${name}`}>Add balance</button>
+          ? closeNext
+            ? <Link className="text-link" href={`/finance/statements/${row.month}/close`} aria-label={`Close ${name}`}>Close month</Link>
+            : <button type="button" className="text-link" onClick={onEdit} aria-label={`Add the balance for ${name}`}>Add balance</button>
           : <span className="font-semibold text-ink">{money(row.endBalance)}</span>}
       </td>
       <td className="num whitespace-nowrap text-ink-soft max-md:hidden">{money(row.change)}</td>
-      <td className="num whitespace-nowrap text-ink-soft max-md:hidden">{money(row.dataLeft)}</td>
+      <td className="num whitespace-nowrap text-ink-soft max-md:hidden">
+        {money(row.dataLeft)}
+        {row.paidByOthers > 0 && <span className="block text-xs text-muted">{money(row.paidByOthers)} paid by others left out</span>}
+        {row.paidBack > 0 && <span className="block text-xs text-muted">{money(row.paidBack)} paid back counted</span>}
+      </td>
       <td className="text-sm">
         {row.difference !== null
           ? row.matches
             ? <><span className="badge-success">Matches</span><span className="mt-0.5 block text-xs text-muted max-md:hidden">{gapText(row.difference)}</span></>
-            : <span className={row.difference < 0 ? 'text-negative' : 'text-ink-soft'}><span className="whitespace-nowrap md:hidden">{money(row.difference)}</span><span className="max-md:hidden">{gapText(row.difference)}</span></span>
-          : <span className="text-muted">{row.endBalance === null ? '—' : `Needs ${formatMonthLong(previousMonthKey(row.month))}`}</span>}
+            : <span className={row.difference < 0 ? 'text-negative' : 'text-ink-soft'}><span className="whitespace-nowrap md:hidden">{money(row.difference)}</span><span className="max-md:hidden">{gapText(row.difference)}</span><GapBar difference={row.difference} widest={widest} /></span>
+          : <span className="text-muted max-md:block max-md:max-w-20 max-md:whitespace-normal">{row.endBalance === null ? '—' : `Needs ${formatMonthLong(previousMonthKey(row.month))}`}</span>}
       </td>
       <td className="max-md:hidden">{actions}</td>
     </tr>
+  )
+}
+
+// Left of the middle: less in the bank than our data says. Right: more.
+function GapBar({ difference, widest }: { difference: number; widest: number }) {
+  const width = `${widest > 0 ? Math.max(2, (Math.abs(difference) / widest) * 50) : 0}%`
+  return (
+    <span aria-hidden className="relative mt-1.5 block h-1.5 w-36 rounded-full bg-line/60 max-md:hidden">
+      <span className={`absolute inset-y-0 ${difference < 0 ? 'right-1/2 rounded-l-full bg-negative' : 'left-1/2 rounded-r-full bg-muted'}`} style={{ width }} />
+      <span className="absolute -inset-y-0.5 left-1/2 w-px bg-ink" />
+    </span>
   )
 }
 

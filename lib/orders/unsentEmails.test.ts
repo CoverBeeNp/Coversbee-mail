@@ -5,9 +5,9 @@ describe('ordersMissingEmail', () => {
   it('lists orders whose current status email was never sent', () => {
     const orders = [
       { id: 'a', status: 'delivered' as const, blanxerStatus: 'Delivered' },
-      { id: 'b', status: 'dispatched' as const, blanxerStatus: 'Dispatched' },
+      { id: 'b', status: 'delivered' as const, blanxerStatus: 'Delivered' },
     ]
-    const sent = [{ orderId: 'b', template: 'dispatched' }]
+    const sent = [{ orderId: 'b', template: 'delivered' }]
     expect(ordersMissingEmail(orders, sent)).toEqual(['a'])
   })
 
@@ -24,8 +24,11 @@ describe('ordersMissingEmail', () => {
     expect(ordersMissingEmail(orders, [])).toEqual(['b'])
   })
 
-  it('leaves out received orders', () => {
-    const orders = [{ id: 'a', status: 'received' as const, blanxerStatus: 'Processing' }]
+  it('leaves out orders still on their way', () => {
+    const orders = [
+      { id: 'a', status: 'received' as const, blanxerStatus: 'Processing' },
+      { id: 'b', status: 'dispatched' as const, blanxerStatus: 'Dispatched' },
+    ]
     expect(ordersMissingEmail(orders, [])).toEqual([])
   })
 })

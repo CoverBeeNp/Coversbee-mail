@@ -125,7 +125,7 @@ export function Choice<T extends string>({ options, value, onChange, label }: { 
   )
 }
 
-export type BarRow = { label: string; value: number; display: string; detail?: string; color?: string }
+export type BarRow = { label: string; value: number; display: string; detail?: string; color?: string; parts?: { value: number; color: string }[] }
 
 // Ranked bars with the name before and the value after each one, so nothing is
 // hidden behind a hover. Rows are buttons when they filter something.
@@ -151,7 +151,9 @@ export function BarList({
               <span className="block [overflow-wrap:anywhere]">{row.label}</span>
               {row.detail && <span className="block text-xs text-muted">{row.detail}</span>}
             </span>
-            <span className="h-3 rounded-r" style={{ width: max > 0 ? `${Math.max((row.value / max) * 100, row.value > 0 ? 1 : 0)}%` : 0, backgroundColor: row.color ?? color, opacity: faded ? 0.35 : 1 }} />
+            <span className="flex h-3 gap-0.5 overflow-hidden rounded-r" style={{ width: max > 0 ? `${Math.max((row.value / max) * 100, row.value > 0 ? 1 : 0)}%` : 0, opacity: faded ? 0.35 : 1 }}>
+              {(row.parts ?? [{ value: 1, color: row.color ?? color }]).filter((part) => part.value > 0).map((part) => <span key={part.color} className="min-w-px" style={{ flex: `${part.value} 1 0`, backgroundColor: part.color }} />)}
+            </span>
             <span className="text-right font-semibold tabular-nums text-ink">{row.display}</span>
           </>
         )
@@ -167,6 +169,41 @@ export function BarList({
         )
       })}
     </ul>
+  )
+}
+
+export type SplitPart = { key: string; label: string; value: number; display: string; detail?: string; color: string; fixed?: boolean }
+
+// One whole and what it is made of. Every part is named with its value below
+// the bar. Parts are buttons when they filter something, except `fixed` ones.
+export function SplitBar({ parts, selected, onSelect }: { parts: SplitPart[]; selected?: string | null; onSelect?: (key: string) => void }) {
+  const faded = (key: string) => Boolean(selected) && selected !== key
+  return (
+    <div className="@container">
+      <div aria-hidden className="flex h-7 gap-0.5 overflow-hidden rounded-md">
+        {parts.filter((part) => part.value > 0).map((part) => (
+          <span key={part.key} title={`${part.label}: ${part.display}`} className="min-w-0.5 transition-opacity" style={{ flex: `${part.value} 1 0`, backgroundColor: part.color, opacity: faded(part.key) ? 0.35 : 1 }} />
+        ))}
+      </div>
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 @3xl:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+        {parts.map((part) => {
+          const inside = (
+            <>
+              <span className="flex items-center gap-2 text-sm text-ink-soft"><Swatch color={part.color} />{part.label}</span>
+              <span className="mt-0.5 block font-semibold tabular-nums text-ink">{part.display}</span>
+              {part.detail && <span className="block text-xs text-muted">{part.detail}</span>}
+            </>
+          )
+          return (
+            <li key={part.key}>
+              {onSelect && !part.fixed
+                ? <button type="button" aria-pressed={selected === part.key} onClick={() => onSelect(part.key)} className={`w-full cursor-pointer rounded-lg border p-2.5 text-left transition-colors hover:border-ink ${selected === part.key ? 'border-ink bg-paper' : 'border-line'}`}>{inside}</button>
+                : <div className={onSelect ? 'border border-transparent p-2.5' : 'py-1.5'}>{inside}</div>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 

@@ -1,3 +1,4 @@
+import { nepalMonth } from '@/lib/nepalTime'
 export type OrderForDelivery = {
   id: string
   orderNumber: string | null
@@ -41,7 +42,7 @@ export function deliverySpeed(orders: OrderForDelivery[]): DeliverySpeed {
     const days = daysBetween(order.createdAt, order.deliveredAt)
     if (days < 0) continue
     all.push(days)
-    const month = order.createdAt.slice(0, 7)
+    const month = nepalMonth(order.createdAt)
     byMonth.set(month, [...(byMonth.get(month) ?? []), days])
   }
 

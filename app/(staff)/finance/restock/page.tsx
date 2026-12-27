@@ -66,7 +66,18 @@ export default async function RestockPage() {
     <div className="page space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-ink">Restock</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-2xl font-bold text-ink">Restock</h1>
+            <PageNotes
+              notes={[
+                `Order amounts cover ${weeks(settings.lead_weeks)} for the order to arrive, ${weeks(settings.cover_weeks)} of sales after that and ${weeks(settings.safety_weeks)} spare, less the stock on hand, rounded up.`,
+                `A style is due when its stock would run out within ${weeks(settings.lead_weeks + settings.safety_weeks)}: the time to arrive plus the spare.`,
+                "Sales speed is half the last 30 days' pace and half the last 90 days' (a shorter window for products listed recently), counting delivered and open orders, less returns.",
+                'A case that fits several phones is listed under each of them, so the phones add up to more than the totals at the top.',
+                "Sales are matched to stock by Blanxer variant, so orders entered outside Blanxer don't count.",
+              ]}
+            />
+          </div>
           <p className="mt-1 text-sm text-muted">
             What to order from suppliers, worked out from Blanxer&apos;s stock and the last 90 days of sales.
             {stockReadAt ? ` Stock as of ${readTime(stockReadAt)}.` : ' Stock appears after the next Blanxer sync.'}
@@ -99,16 +110,6 @@ export default async function RestockPage() {
           <DesignTable designs={designs} />
         </>
       )}
-
-      <PageNotes
-        notes={[
-          `Order amounts cover ${weeks(settings.lead_weeks)} for the order to arrive, ${weeks(settings.cover_weeks)} of sales after that and ${weeks(settings.safety_weeks)} spare, less the stock on hand, rounded up.`,
-          `A style is due when its stock would run out within ${weeks(settings.lead_weeks + settings.safety_weeks)}: the time to arrive plus the spare.`,
-          "Sales speed is half the last 30 days' pace and half the last 90 days' (a shorter window for products listed recently), counting delivered and open orders, less returns.",
-          'A case that fits several phones is listed under each of them, so the phones add up to more than the totals at the top.',
-          "Sales are matched to stock by Blanxer variant, so orders entered outside Blanxer don't count.",
-        ]}
-      />
     </div>
   )
 }

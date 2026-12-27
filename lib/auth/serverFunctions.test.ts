@@ -13,15 +13,19 @@ vi.mock('@/lib/supabase/server', () => ({
 import * as bankBalance from '@/lib/bankBalance/bankBalance'
 import * as categories from '@/lib/expenses/categories'
 import * as expenses from '@/lib/expenses/expenses'
+import * as repayments from '@/lib/expenses/repayments'
+import * as comeback from '@/lib/customers/comeback'
+import * as closeMonth from '@/lib/closing/closeMonth'
 import * as deviceModelOptions from '@/lib/orders/deviceModelOptions'
 import * as manualOrders from '@/lib/orders/manualOrders'
 import * as statements from '@/lib/statements/statements'
+import * as offerActions from '@/lib/offers/offerActions'
 import * as salesTarget from '@/lib/targets/salesTarget'
 
 // Every export of a 'use server' file is callable by direct POST. This walks
 // the exports rather than naming them, so a new function added without a login
 // check fails here.
-const SERVER_MODULES = { bankBalance, categories, expenses, deviceModelOptions, manualOrders, statements, salesTarget }
+const SERVER_MODULES = { bankBalance, categories, expenses, repayments, closeMonth, comeback, deviceModelOptions, manualOrders, offerActions, statements, salesTarget }
 
 const cases = Object.entries(SERVER_MODULES).flatMap(([moduleName, mod]) =>
   Object.entries(mod)
@@ -33,7 +37,7 @@ describe('finance server functions require a login', () => {
   beforeEach(() => createServiceClientMock.mockClear())
 
   it('covers every server function', () => {
-    expect(cases.length).toBe(21)
+    expect(cases.length).toBe(29)
   })
 
   it.each(cases)('$label rejects without a login and never reaches the database', async ({ fn }) => {

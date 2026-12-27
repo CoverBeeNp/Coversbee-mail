@@ -1,32 +1,44 @@
 'use client'
 
+import { nepalToday } from '@/lib/nepalTime'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createExpense, updateExpense, type Expense, type ExpenseInput } from '@/lib/expenses/expenses'
+import { saveRepayment, type Repayment } from '@/lib/expenses/repayments'
+import { BUSINESS_PAYER, isBusinessPayer } from '@/lib/statements/paidBy'
 import type { ExpenseCategory } from '@/lib/expenses/categories'
 import { useModalClose } from '../Modal'
 
 export function ExpenseForm({
   categories,
   existing,
+  repayment,
 }: {
   categories: ExpenseCategory[]
   existing?: Expense
+  repayment?: Repayment
 }) {
   const router = useRouter()
   const closeModal = useModalClose()
   const [categoryId, setCategoryId] = useState(existing?.categoryId ?? categories[0]?.id ?? '')
   const [amount, setAmount] = useState(existing ? String(existing.amount) : '')
   const [amountUsd, setAmountUsd] = useState(existing?.amountUsd != null ? String(existing.amountUsd) : '')
-  const [expenseDate, setExpenseDate] = useState(existing?.expenseDate ?? new Date().toISOString().slice(0, 10))
+  const [expenseDate, setExpenseDate] = useState(existing?.expenseDate ?? nepalToday(new Date()))
   const [paidTo, setPaidTo] = useState(existing?.paidTo ?? '')
   const [paidBy, setPaidBy] = useState(existing?.paidBy ?? '')
   const [note, setNote] = useState(existing?.note ?? '')
+  const [owed, setOwed] = useState(repayment !== undefined)
+  const [paidBackOn, setPaidBackOn] = useState(repayment?.paidOn ?? '')
   const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Set once a new expense is saved, so trying again doesn't add it twice.
+  const [savedId, setSavedId] = useState(existing?.id)
+  const byOther = !isBusinessPayer(paidBy)
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     setPending(true)
+    setError(null)
     const input: ExpenseInput = {
       categoryId,
       amount: Number(amount),
@@ -36,15 +48,27 @@ export function ExpenseForm({
       paidBy: paidBy || null,
       amountUsd: amountUsd ? Number(amountUsd) : null,
     }
-    if (existing) {
-      await updateExpense(existing.id, input)
-      router.push('/finance/expenses')
-    } else {
-      await createExpense(input)
-      closeModal()
+    try {
+      const { id } = savedId ? await updateExpense(savedId, input) : await createExpense(input)
+      setSavedId(id)
+      if ((byOther && owed) || repayment) {
+        const problem = await saveRepayment(id, byOther && owed, paidBackOn || null)
+        if (problem) {
+          setError(`The expense is saved. ${problem}`)
+          return
+        }
+      }
+      if (existing) router.push('/finance/expenses')
+      else {
+        setSavedId(undefined)
+        closeModal()
+      }
+    } catch {
+      setError("Couldn't save. Check your connection and try again.")
+    } finally {
+      setPending(false)
+      router.refresh()
     }
-    setPending(false)
-    router.refresh()
   }
 
   return (
@@ -64,7 +88,22 @@ export function ExpenseForm({
       <div>
         <label className="field-label" htmlFor="paidBy">Payment by</label>
         <input id="paidBy" type="text" className="field-input" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} required />
+        <p className="mt-1 text-xs text-muted">Type {BUSINESS_PAYER} if the business paid. Otherwise type who did, and the bank balance check leaves it out until it is paid back.</p>
       </div>
+      {byOther && (
+        <div className="space-y-3 rounded-lg border border-line bg-paper px-4 py-3">
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={owed} onChange={(e) => setOwed(e.target.checked)} />
+            {BUSINESS_PAYER} pays this back to {paidBy.trim()}
+          </label>
+          {owed && (
+            <div>
+              <label className="field-label" htmlFor="paidBackOn">Paid back on (leave empty until it is)</label>
+              <input id="paidBackOn" type="date" className="field-input" value={paidBackOn} onChange={(e) => setPaidBackOn(e.target.value)} />
+            </div>
+          )}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="field-label" htmlFor="amount">Amount (Rs)</label>
@@ -83,6 +122,7 @@ export function ExpenseForm({
         <label className="field-label" htmlFor="note">Description</label>
         <input id="note" type="text" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+      {error && <p className="alert-error" role="alert">{error}</p>}
       <button type="submit" className="btn-primary" disabled={pending || !categoryId}>
         {existing ? 'Save changes' : 'Add expense'}
       </button>

@@ -1,14 +1,17 @@
 import type { Metadata } from 'next'
-import Image from 'next/image'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getStatement } from '@/lib/statements/statements'
+import { getMonthReport } from '@/lib/closing/closeMonth'
+import { MonthReportView } from '../MonthReportView'
 import { DeleteStatementButton } from './DeleteStatementButton'
 import { PrintButton } from './PrintButton'
-import { gapText } from '../gapText'
-import { formatAmount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
+import { formatCount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../../ExportCsvButton'
-import { StatTile, signedTone } from '../../../StatTile'
+import { Figures, NumberTable, ReportSection, ReportSheet, type NumberRow } from '../ReportSheet'
+
+const rupees = (value: number) => formatRupees(Math.round(value))
 
 function deltaLabel(current: number, previous: number | null): string | null {
   if (previous === null) return null
@@ -25,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ month: st
 
 export default async function StatementDetailPage({ params }: { params: Promise<{ month: string }> }) {
   const { month } = await params
-  const statement = await getStatement(month)
+  const [statement, closed] = await Promise.all([getStatement(month), getMonthReport(month)])
   if (!statement) notFound()
 
   const revenueDelta = deltaLabel(statement.revenue, statement.prevMonthRevenue)
@@ -50,122 +53,75 @@ export default async function StatementDetailPage({ params }: { params: Promise<
     ] as (string | number)[][]
   )
 
-  return (
-    <div className="page-narrow space-y-6 print:max-w-none print:p-0">
-      <div className="flex items-center gap-3 border-b border-line pb-6">
-        <Image src="/logo.png" alt="" width={44} height={44} />
-        <div>
-          <p className="text-lg font-bold leading-tight">CoversBee</p>
-          <p className="text-sm text-muted">Monthly Financial Statement</p>
-        </div>
-      </div>
+  const ofExpenses = (value: number) => (statement.expenses > 0 ? formatPercent((value / statement.expenses) * 100) : '—')
+  const note = `${closed ? `Closed ${formatDate(closed.closedAt)}` : `Generated ${formatDate(statement.generatedAt)}`}. The figures are locked as they were that day.`
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="mb-1 text-2xl font-bold text-ink">{formatMonthLong(statement.month)}</h1>
-          <p className="text-sm text-muted">Generated {formatDate(statement.generatedAt)}. The figures are locked as they were that day.</p>
-        </div>
-        <div className="flex gap-2 print:hidden">
+  return (
+    <div className="page-narrow space-y-4 print:max-w-none print:p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Link href="/finance/statements" className="text-link text-sm">Back to Statements</Link>
+        <div className="flex flex-wrap gap-2">
+          <DeleteStatementButton month={statement.month} />
           <ExportCsvButton filename={`statement-${statement.month}.csv`} csv={csv} />
           <PrintButton />
-          <DeleteStatementButton month={statement.month} />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Revenue" value={formatAmount(statement.revenue)} note={revenueDelta} />
-        <StatTile label="Expenses" value={formatAmount(statement.expenses)} />
-        <StatTile label="Profit" value={formatAmount(statement.profit)} tone={signedTone(statement.profit)} note={profitDelta} />
-        <StatTile label="Margin" value={formatPercent(statement.marginPercent)} tone={signedTone(statement.marginPercent)} />
-      </div>
+      <ReportSheet kind={closed ? 'Monthly business financial report' : 'Monthly financial statement'} title={formatMonthLong(statement.month)} note={note}>
+        {closed ? <MonthReportView report={closed.report} /> : (
+          <div className="space-y-10">
+            <Figures
+              figures={[
+                { label: 'Sales', value: rupees(statement.revenue), note: revenueDelta },
+                { label: 'Expenses', value: rupees(statement.expenses) },
+                { label: statement.profit < 0 ? 'Loss' : 'Profit', value: rupees(Math.abs(statement.profit)), tone: statement.profit < 0 ? 'text-negative' : 'text-positive', note: profitDelta },
+                { label: 'Kept from sales', value: statement.profit > 0 ? formatPercent(statement.marginPercent) : '—' },
+              ]}
+            />
 
-      <section className="card">
-        <h2 className="mb-4 font-semibold">Bank balance</h2>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {[
-            { label: 'Start of month', value: statement.openingBalance },
-            { label: 'End of month', value: statement.closingBalance },
-            { label: 'Change', value: change },
-            { label: 'Revenue less expenses', value: statement.profit },
-          ].map(({ label, value }) => (
-            <div key={label}>
-              <p className="text-sm text-muted">{label}</p>
-              <p className="mt-1 text-xl font-bold tabular-nums">{value === null ? 'Not entered' : formatRupees(value)}</p>
+            <ReportSection title="Bank balance">
+              <Figures
+                figures={[
+                  { label: 'Start of month', value: statement.openingBalance === null ? 'Not entered' : rupees(statement.openingBalance) },
+                  { label: 'End of month', value: rupees(statement.closingBalance) },
+                  { label: 'Change', value: change === null ? '—' : rupees(change) },
+                ]}
+              />
+              <p className="mt-3 text-sm text-muted print:hidden">
+                {change === null ? 'Enter the balance for the month before to see the change.' : 'The Statements page compares this change with sales and expenses.'}
+              </p>
+            </ReportSection>
+
+            <ReportSection title="What the money went on">
+              {statement.categoryBreakdown.length === 0
+                ? <p className="text-sm text-muted">No expenses recorded this month.</p>
+                : (
+                  <NumberTable
+                    columns={['Category', 'Amount', 'Of expenses']}
+                    rows={[
+                      ...statement.categoryBreakdown.map((row) => ({ label: row.categoryName, values: [rupees(row.total), ofExpenses(row.total)] })),
+                      { label: 'Total', values: [rupees(statement.expenses), ofExpenses(statement.expenses)], strong: true },
+                    ]}
+                  />
+                )}
+            </ReportSection>
+
+            <div className="grid grid-cols-1 gap-10 md:grid-cols-3 print:grid-cols-3">
+              <TopList title="Best designs" columns={['Design', 'Sales']} rows={statement.topProducts.map((row) => ({ label: row.name, values: [rupees(row.revenue)] }))} />
+              <TopList title="Best colours" columns={['Colour', 'Sales']} rows={statement.topColors.map((row) => ({ label: row.color, values: [rupees(row.revenue)] }))} />
+              <TopList title="Best phones" columns={['Phone', 'Items']} rows={statement.topDeviceModels.map((row) => ({ label: row.model, values: [formatCount(row.unitsSold)] }))} />
             </div>
-          ))}
-        </div>
-        <p className="mt-3 text-sm text-muted">
-          {change === null ? 'Enter the balance for the month before to see the change.' : Math.round(change - statement.profit) === 0 ? 'The bank agrees with our data to the rupee.' : `${gapText(change - statement.profit)} than our data says.`}
-        </p>
-      </section>
-
-      <section className="card">
-        <h2 className="mb-4 font-semibold">Expenses by category</h2>
-        {statement.categoryBreakdown.length === 0 ? (
-          <p className="text-sm text-muted">No expenses recorded this month.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <tbody>
-              {statement.categoryBreakdown.map((row) => (
-                <tr key={row.categoryName} className="border-b border-line last:border-b-0">
-                  <td className="py-2">{row.categoryName}</td>
-                  <td className="py-2 text-right tabular-nums">{formatAmount(row.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          </div>
         )}
-      </section>
-
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 print:grid-cols-3">
-        <section className="card">
-          <h2 className="mb-4 font-semibold">Top products</h2>
-          {statement.topProducts.length === 0 ? (
-            <p className="text-sm text-muted">No sales this month.</p>
-          ) : (
-            <ol className="space-y-1 text-sm">
-              {statement.topProducts.map((row) => (
-                <li key={row.name} className="flex justify-between">
-                  <span>{row.name}</span>
-                  <span className="tabular-nums text-muted">{formatAmount(row.revenue)}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-
-        <section className="card">
-          <h2 className="mb-4 font-semibold">Top colors</h2>
-          {statement.topColors.length === 0 ? (
-            <p className="text-sm text-muted">No sales this month.</p>
-          ) : (
-            <ol className="space-y-1 text-sm">
-              {statement.topColors.map((row) => (
-                <li key={row.color} className="flex justify-between">
-                  <span>{row.color}</span>
-                  <span className="tabular-nums text-muted">{formatAmount(row.revenue)}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-
-        <section className="card">
-          <h2 className="mb-4 font-semibold">Top device models</h2>
-          {statement.topDeviceModels.length === 0 ? (
-            <p className="text-sm text-muted">No sales this month.</p>
-          ) : (
-            <ol className="space-y-1 text-sm">
-              {statement.topDeviceModels.map((row) => (
-                <li key={row.model} className="flex justify-between">
-                  <span>{row.model}</span>
-                  <span className="tabular-nums text-muted">{row.unitsSold.toLocaleString()}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      </div>
+      </ReportSheet>
     </div>
+  )
+}
+
+function TopList({ title, columns, rows }: { title: string; columns: string[]; rows: NumberRow[] }) {
+  return (
+    <ReportSection title={title}>
+      {rows.length === 0 ? <p className="text-sm text-muted">No sales this month.</p> : <NumberTable columns={columns} rows={rows} />}
+    </ReportSection>
   )
 }

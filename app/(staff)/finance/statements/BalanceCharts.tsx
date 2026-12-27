@@ -1,73 +1,88 @@
 'use client'
 
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { LedgerMonth } from '@/lib/statements/ledger'
-import { AXIS_TICK, CHART, MAX_BAR } from '@/lib/chartTheme'
+import { BUSINESS_PAYER } from '@/lib/statements/paidBy'
+import { AXIS_TICK, BAR_RADIUS_TOP, CHART } from '@/lib/chartTheme'
 import { formatAmount, formatMonth, formatMonthLong, formatRupees, formatShort } from '@/lib/format'
 import { CHART_CURSOR, ChartCard, ChartLegend, ChartTip } from '../../charts/parts'
 
-const BANK = { label: 'Change in the bank', color: CHART.count }
-const DATA = { label: 'Our data', color: CHART.profit }
+const IN = { label: 'Sales', color: CHART.revenue }
+const OUT = { label: `Costs ${BUSINESS_PAYER} paid`, color: CHART.expenses }
+const MONTHS_WITHOUT_BALANCES = 6
+// A set width keeps each month's two bars side by side.
+const BAR = 14
 
+const rupees = (value: number) => formatRupees(Math.round(value))
+
+// The balance, and beside it the money in and out that moved it, over the
+// same months.
 export function BalanceCharts({ rows }: { rows: LedgerMonth[] }) {
   const entered = rows.filter((row) => row.endBalance !== null)
-  if (entered.length < 2) return null
+  const months = entered.length > 0 ? rows.slice(rows.indexOf(entered[0])) : rows.slice(-MONTHS_WITHOUT_BALANCES)
+  if (months.length === 0) return null
   // Months not entered between the first and last stay in, as gaps in the line.
-  const line = rows.slice(rows.indexOf(entered[0]), rows.indexOf(entered.at(-1)!) + 1)
-  const compared = rows.filter((row) => row.change !== null)
-  const matching = compared.filter((row) => row.matches).length
-  const widest = compared.reduce<LedgerMonth | null>((most, row) => (!most || Math.abs(row.difference!) > Math.abs(most.difference!) ? row : most), null)
+  const line = entered.length > 1 ? rows.slice(rows.indexOf(entered[0]), rows.indexOf(entered.at(-1)!) + 1) : []
+  const [low, high] = [...entered].sort((a, b) => a.endBalance! - b.endBalance!).filter((_, i, all) => i === 0 || i === all.length - 1)
+  const short = months.filter((row) => row.dataLeft < 0)
   const axes = (
-    <XAxis dataKey="month" tickFormatter={formatMonth} minTickGap={16} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
+    <XAxis dataKey="month" tickFormatter={formatMonth} minTickGap={12} padding={{ left: 12, right: 12 }} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: CHART.grid }} />
   )
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <ChartCard
-        title="Bank balance at each month end"
+        title="Balance at each month end"
+        takeaway={line.length > 1 && high && `Highest at the end of ${formatMonthLong(high.month)}, lowest at the end of ${formatMonthLong(low.month)}.`}
+        empty={line.length < 2 && 'Shows once two months have a balance.'}
         table={{ columns: ['Month', 'Balance (Rs)'], rows: [...entered].reverse().map((row) => [formatMonth(row.month), formatAmount(row.endBalance!)]) }}
       >
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={line} margin={{ left: 0, right: 8, top: 8 }}>
-            <CartesianGrid vertical={false} stroke={CHART.grid} />
-            {axes}
-            <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={formatShort} width={48} />
-            <Tooltip cursor={{ stroke: CHART.axis }} content={<ChartTip<LedgerMonth> title={(row) => `End of ${formatMonthLong(row.month)}`} rows={(row) => [{ label: 'Balance', value: row.endBalance === null ? 'Not entered' : formatRupees(row.endBalance), color: CHART.count }]} />} />
-            <Line isAnimationActive={false} type="linear" dataKey="endBalance" stroke={CHART.count} strokeWidth={2} dot={{ r: 3, fill: CHART.count, strokeWidth: 0 }} activeDot={{ r: 5, stroke: CHART.surface, strokeWidth: 2 }} />
-          </LineChart>
-        </ResponsiveContainer>
+        <div className="mt-auto">
+          <ResponsiveContainer width="100%" height={260}>
+            <LineChart data={line} margin={{ left: 0, right: 24, top: 24 }}>
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
+              {axes}
+              <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={formatShort} width={48} />
+              <Tooltip cursor={{ stroke: CHART.axis }} content={<ChartTip<LedgerMonth> title={(row) => `End of ${formatMonthLong(row.month)}`} rows={(row) => [{ label: 'Balance', value: row.endBalance === null ? 'Not entered' : rupees(row.endBalance), color: CHART.count }]} />} />
+              <Line isAnimationActive={false} type="linear" dataKey="endBalance" stroke={CHART.count} strokeWidth={2} dot={{ r: 4, fill: CHART.count, stroke: CHART.surface, strokeWidth: 2 }} activeDot={{ r: 6, stroke: CHART.surface, strokeWidth: 2 }}>
+                <LabelList
+                  dataKey="endBalance"
+                  content={({ x, y, value, index }) => (index === line.length - 1 && value != null ? <text x={Number(x)} y={Number(y) - 12} textAnchor="middle" fontSize={12} fontWeight={600} fill={CHART.count}>{formatShort(Number(value))}</text> : null)}
+                />
+              </Line>
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
       </ChartCard>
 
       <ChartCard
-        title="Does the bank agree with our data?"
-        takeaway={widest && (matching === compared.length
-          ? `Every month compared matches.`
-          : `${matching} of ${compared.length} months match. ${formatMonthLong(widest.month)} is furthest out, by ${formatRupees(Math.round(Math.abs(widest.difference!)))}.`)}
-        empty={compared.length === 0 && 'Enter two months in a row to compare them.'}
+        title="What moved it"
+        takeaway={short.length === 0 ? 'Sales covered the costs in every month.' : `More was paid out than came in during ${short.length} of ${months.length} months.`}
         table={{
-          columns: ['Month', `${BANK.label} (Rs)`, `${DATA.label} (Rs)`, 'Gap (Rs)'],
-          rows: [...compared].reverse().map((row) => [formatMonth(row.month), formatAmount(row.change!), formatAmount(row.dataLeft), formatAmount(row.difference!)]),
+          columns: ['Month', `${IN.label} (Rs)`, `${OUT.label} (Rs)`, 'Left (Rs)'],
+          rows: [...months].reverse().map((row) => [formatMonth(row.month), formatAmount(row.revenue), formatAmount(row.expenses), formatAmount(row.dataLeft)]),
         }}
       >
-        <ChartLegend series={[BANK, DATA]} />
-        <ResponsiveContainer width="100%" height={230}>
-          <BarChart data={compared} barGap={2} margin={{ left: 0, right: 8 }}>
-            <CartesianGrid vertical={false} stroke={CHART.grid} />
-            {axes}
-            <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={formatShort} width={48} />
-            <Tooltip
-              cursor={CHART_CURSOR}
-              content={<ChartTip<LedgerMonth> title={(row) => formatMonthLong(row.month)} rows={(row) => [
-                { ...BANK, value: formatRupees(row.change!) },
-                { ...DATA, value: formatRupees(row.dataLeft) },
-                { label: 'Gap', value: formatRupees(row.difference!) },
-              ]} />}
-            />
-            <ReferenceLine y={0} stroke={CHART.axis} />
-            <Bar isAnimationActive={false} dataKey="change" fill={BANK.color} radius={2} maxBarSize={MAX_BAR} />
-            <Bar isAnimationActive={false} dataKey="dataLeft" fill={DATA.color} radius={2} maxBarSize={MAX_BAR} />
-          </BarChart>
-        </ResponsiveContainer>
+        <div className="mt-auto">
+          <ChartLegend series={[IN, OUT]} />
+          <ResponsiveContainer width="100%" height={230}>
+            <BarChart data={months} barGap={2} margin={{ left: 0, right: 8, top: 8 }}>
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
+              {axes}
+              <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={formatShort} width={48} />
+              <Tooltip
+                cursor={CHART_CURSOR}
+                content={<ChartTip<LedgerMonth> title={(row) => formatMonthLong(row.month)} rows={(row) => [
+                  { ...IN, value: rupees(row.revenue) },
+                  { ...OUT, value: rupees(row.expenses) },
+                  { label: 'Left', value: rupees(row.dataLeft) },
+                ]} />}
+              />
+              <Bar isAnimationActive={false} dataKey="revenue" fill={IN.color} radius={BAR_RADIUS_TOP} barSize={BAR} />
+              <Bar isAnimationActive={false} dataKey="expenses" fill={OUT.color} radius={BAR_RADIUS_TOP} barSize={BAR} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </ChartCard>
     </div>
   )

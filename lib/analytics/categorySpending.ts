@@ -1,3 +1,5 @@
+import { nepalToday } from '@/lib/nepalTime'
+
 export type ExpenseForCategorySpending = { categoryId: string; amount: number; expenseDate: string }
 export type CategorySpending = { categoryId: string; totalAllTime: number; totalThisYear: number; totalThisMonth: number }
 
@@ -5,7 +7,7 @@ export type CategorySpending = { categoryId: string; totalAllTime: number; total
 // deterministic function to test — the caller (the categories page) passes
 // the real current time.
 export function categorySpending(expenses: ExpenseForCategorySpending[], now: Date): CategorySpending[] {
-  const nowIso = now.toISOString().slice(0, 10)
+  const nowIso = nepalToday(now)
   const currentYear = nowIso.slice(0, 4)
   const currentMonth = nowIso.slice(0, 7)
 

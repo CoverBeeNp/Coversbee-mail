@@ -25,6 +25,14 @@ describe('monthLedger', () => {
   it('flags a statement whose figures have changed since', () => {
     expect(monthLedger([data('2026-05', 900, 0)], [saved('2026-05', 1, 1000)], '2026-05')[0].outOfDate).toBe(true)
   })
+  it('leaves out expenses someone else paid, without calling the statement out of date', () => {
+    const rows = monthLedger([data('2026-10', 0, 0), data('2026-11', 50000, 134000)], [saved('2026-10', 200000, 0), saved('2026-11', 162600, -84000)], '2026-11', { byOthers: new Map([['2026-11', 46000]]), paidBack: new Map() })
+    expect(rows[1]).toMatchObject({ expenses: 88000, paidByOthers: 46000, dataLeft: -38000, difference: 600, matches: true, outOfDate: false })
+  })
+  it('takes money paid back out of the bank in its own month', () => {
+    const rows = monthLedger([data('2026-11', 0, 0), data('2026-12', 80000, 0)], [saved('2026-11', 100000, 0), saved('2026-12', 140000, 80000)], '2026-12', { byOthers: new Map(), paidBack: new Map([['2026-12', 40000]]) })
+    expect(rows[1]).toMatchObject({ paidBack: 40000, dataLeft: 40000, difference: 0, outOfDate: false })
+  })
   it('is empty without figures', () => {
     expect(monthLedger([], [], '2026-05')).toEqual([])
   })

@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "bank_balance": {
+            "automatic_emails": {
+                  Row: {
+                    "on_since": string | null,"template": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "on_since"?: string | null,"template": string
+                  }
+                  Update: {
+                    "on_since"?: string | null,"template"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"bank_balance": {
                   Row: {
                     "amount": number,"id": boolean,"updated_at": string
                   }
@@ -157,6 +171,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"expense_repayments": {
+                  Row: {
+                    "expense_id": string,"paid_on": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "expense_id": string,"paid_on"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "expense_id"?: string,"paid_on"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "expense_repayments_expense_id_fkey"
+      columns: ["expense_id"]
+isOneToOne: true
+      referencedRelation: "expenses"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"expenses": {
                   Row: {
                     "amount": number,"amount_usd": number | null,"category_id": string,"created_at": string,"expense_date": string,"id": string,"note": string | null,"paid_by": string | null,"paid_to": string | null
@@ -219,6 +253,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"month_reports": {
+                  Row: {
+                    "closed_at": string,"figures": Json,"month": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "closed_at"?: string,"figures": Json,"month": string
+                  }
+                  Update: {
+                    "closed_at"?: string,"figures"?: Json,"month"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "month_reports_month_fkey"
+      columns: ["month"]
+isOneToOne: true
+      referencedRelation: "monthly_statements"
+      referencedColumns: ["month"]
+    }
+                  ]
                 },"monthly_statements": {
                   Row: {
                     "balance_as_of": string,"category_breakdown": NonNullable<Json>,"closing_balance": number,"expenses": number,"generated_at": string,"id": string,"margin_percent": number,"month": string,"opening_balance": number | null,"prev_month_profit": number | null,"prev_month_revenue": number | null,"profit": number,"return_amount": number,"revenue": number,"top_colors": NonNullable<Json>,"top_device_models": NonNullable<Json>,"top_products": NonNullable<Json>
@@ -232,6 +286,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"order_offers": {
+                  Row: {
+                    "code": string | null,"created_at": string,"customer_id": string,"expires_at": string,"id": string,"order_id": string,"template": string,"used_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code"?: string | null,"created_at"?: string,"customer_id": string,"expires_at": string,"id"?: string,"order_id": string,"template": string,"used_at"?: string | null
+                  }
+                  Update: {
+                    "code"?: string | null,"created_at"?: string,"customer_id"?: string,"expires_at"?: string,"id"?: string,"order_id"?: string,"template"?: string,"used_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "order_offers_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_offers_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"orders": {
                   Row: {
@@ -487,7 +567,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "raw_decimal":
+            "close_month":
+{ Args: { "p": Json }; Returns: undefined
+                           },
+"raw_decimal":
 { Args: { "value": Json }; Returns: number
                            },
 "raw_number":
