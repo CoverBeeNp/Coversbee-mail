@@ -134,7 +134,7 @@ export default function OrdersPage() {
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm text-ink-soft" title={`Orders from the last ${UNSENT_EMAIL_DAYS} days whose customer hasn't had the email for the current status. Received isn't counted`}>
+        <label className="flex items-center gap-2 text-sm text-ink-soft" title={`Orders from the last ${UNSENT_EMAIL_DAYS} days that were delivered or cancelled without an email to the customer`}>
           <input type="checkbox" className="size-4 accent-ink" checked={unsentOnly} onChange={(e) => setParam('email', e.target.checked ? 'unsent' : null)} />
           Email not sent
         </label>

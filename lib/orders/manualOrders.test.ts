@@ -17,7 +17,7 @@ const orderListRow = {
 const ordersOrder = vi.fn()
 const ordersMaybeSingle = vi.fn()
 const ordersLte = vi.fn()
-const ordersGte = vi.fn(() => ({ lte: ordersLte }))
+const ordersGte = vi.fn(() => ({ lt: ordersLte }))
 const ordersEq = vi.fn(() => ({ order: ordersOrder, maybeSingle: ordersMaybeSingle, gte: ordersGte }))
 const ordersSelect = vi.fn(() => ({ eq: ordersEq }))
 

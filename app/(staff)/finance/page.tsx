@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { requireUser } from '@/lib/auth/requireUser'
 import { getDailyMetrics, getLineFacts, getOrderFacts, getReportExpenses, getRestockRows, type LineFact } from '@/lib/reports/cachedReports'
 import { getBankBalance } from '@/lib/bankBalance/bankBalance'
-import { dailySummaries, monthlyFromDaily, nepalToday } from '@/lib/metrics/dailyMetrics'
+import { dailySummaries, monthlyFromDaily } from '@/lib/metrics/dailyMetrics'
+import { nepalToday } from '@/lib/nepalTime'
 import { deviceModelPerformance, extractModel } from '@/lib/analytics/deviceModels'
 import { colorPerformance } from '@/lib/analytics/colorPerformance'
 import { normalizeKey } from '@/lib/analytics/nameGrouping'
@@ -22,7 +23,6 @@ import { ProductSection } from './ProductSection'
 import { CustomerSection } from './CustomerSection'
 import { DeliverySection } from './DeliverySection'
 import { KpiTiles, type InsightGroup } from './KpiTiles'
-import { PageNotes } from '../PageNotes'
 import { DashboardTopBar } from './DashboardTopBar'
 
 export const metadata: Metadata = { title: 'Finance data' }
@@ -143,9 +143,19 @@ export default async function DashboardPage({
     },
   ]
 
+  const notes = [
+      'Revenue is order totals less delivery charges, without cancelled or returned orders. It counts on the day the order was made, not when the money arrives.',
+      'Expenses are what staff entered. Stock counts as an expense in the month it was paid for, so a big stock order makes that month look worse.',
+      'What you keep from each Rs 100 counts only sales whose product cost is in Blanxer.',
+      'Stock on hand is units left times their cost in Blanxer. Stock below zero counts as none.',
+      `An order is late when it is still open after ${LATE_AFTER_DAYS} days. Typical delivery is the middle order: half arrive sooner, half later.`,
+      `Money is shown by day for up to ${BY_DAY_UP_TO} days, and by month for longer.`,
+      'A returning customer bought in an earlier month. A second order in the same month still counts as new. Days and months follow Nepal time.',
+  ]
+
   return (
     <div className="page space-y-6">
-      <DashboardTopBar from={from} to={to} bankBalance={bankBalance} />
+      <DashboardTopBar notes={notes} from={from} to={to} bankBalance={bankBalance} />
       <KpiTiles monthly={monthly} hasFilter={Boolean(from || to)} groups={groups} margin={overallMargin(lines)} previous={previous} stock={restockRows && stockValue(restockRows)} />
       <nav aria-label="On this page" className="flex flex-wrap gap-x-5 gap-y-1 text-sm print:hidden">
         {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} className="text-link">{section.title}</a>)}
@@ -162,17 +172,6 @@ export default async function DashboardPage({
       <DataSection index={3}>
         <DeliverySection returns={returns} delivery={delivery} />
       </DataSection>
-      <PageNotes
-        notes={[
-          'Revenue is order totals less delivery charges, without cancelled or returned orders. It counts on the day the order was made, not when the money arrives.',
-          'Expenses are what staff entered. Stock counts as an expense in the month it was paid for, so a big stock order makes that month look worse.',
-          'What you keep from each Rs 100 counts only sales whose product cost is in Blanxer.',
-          'Stock on hand is units left times their cost in Blanxer. Stock below zero counts as none.',
-          `An order is late when it is still open after ${LATE_AFTER_DAYS} days. Typical delivery is the middle order: half arrive sooner, half later.`,
-          `Money is shown by day for up to ${BY_DAY_UP_TO} days, and by month for longer.`,
-          'A returning customer bought in an earlier month. A second order in the same month still counts as new. Days and months follow Nepal time.',
-        ]}
-      />
     </div>
   )
 }

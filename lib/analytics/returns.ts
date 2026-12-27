@@ -1,3 +1,4 @@
+import { nepalMonth } from '@/lib/nepalTime'
 export type OrderForReturns = {
   status: string | null
   createdAt: string
@@ -19,7 +20,7 @@ export function returnsSummary(orders: OrderForReturns[]): ReturnsSummary {
   const months = new Map<string, ReturnsMonth>()
 
   for (const order of orders) {
-    const key = order.createdAt.slice(0, 7)
+    const key = nepalMonth(order.createdAt)
     const month = months.get(key) ?? { month: key, orders: 0, cancelled: 0, returned: 0 }
     month.orders++
     if (order.status === 'Cancelled') month.cancelled++

@@ -375,6 +375,98 @@ describe('daily_metrics', () => {
     }))
 })
 
+describe('sales_targets', () => {
+  it('keeps one target a month and refuses bad months and amounts', async () => {
+    const add = (month: string, amount: number) => inRollback(db, async () => {
+      await db.query(`insert into sales_targets (month, amount) values ($1, $2)`, [month, amount])
+    })
+    await add('2026-12', 0)
+    await expect(add('2026-13', 100)).rejects.toThrow(/check constraint/)
+    await expect(add('2026-12', -1)).rejects.toThrow(/check constraint/)
+  })
+})
+
+describe('expense_repayments', () => {
+  it('goes with its expense', () =>
+    inRollback(db, async () => {
+      const [category] = await db.query<{ id: string }>(`insert into expense_categories (name) values ('Repay test') returning id`)
+      const [expense] = await db.query<{ id: string }>(`insert into expenses (category_id, amount, expense_date, paid_by) values ($1, 40000, '2026-11-09', 'Asha') returning id`, [category.id])
+      await db.query(`insert into expense_repayments (expense_id) values ($1)`, [expense.id])
+      expect(await db.query(`select paid_on from expense_repayments`)).toEqual([{ paid_on: null }])
+      await db.query(`delete from expenses where id = $1`, [expense.id])
+      expect(await db.query(`select 1 from expense_repayments`)).toEqual([])
+    }))
+})
+
+describe('order_offers', () => {
+  it('starts with every automatic email off', async () => {
+    expect(await db.query(`select template, on_since from automatic_emails order by template`)).toEqual([
+      { template: 'delivered', on_since: null },
+      { template: 'received', on_since: null },
+    ])
+  })
+
+  it('takes an order once per email, and gives a code to one order only', () =>
+    inRollback(db, async () => {
+      await addCustomer()
+      await addOrder({ id: orderId(901), blanxerId: 'offer-1', createdAt: '2026-12-27T06:00:00Z', total: 899 })
+      await addOrder({ id: orderId(902), blanxerId: 'offer-2', createdAt: '2026-12-27T06:00:00Z', total: 899 })
+      const claim = (order: number, code: string | null, template = 'delivered') =>
+        db.query(
+          `insert into order_offers (order_id, customer_id, template, code, expires_at) values ($1, $2, $3, $4, now()) on conflict (order_id, template) do nothing returning code`,
+          [orderId(order), CUSTOMER, template, code]
+        )
+      expect(await claim(901, 'BEE-AAAAAA')).toHaveLength(1)
+      expect(await claim(901, 'BEE-BBBBBB')).toHaveLength(0)
+      expect(await claim(901, null, 'received')).toHaveLength(1)
+      await expect(claim(902, 'BEE-AAAAAA')).rejects.toThrow(/unique/)
+    }))
+})
+
+describe('close_month', () => {
+  const closing = (categoryId: string, change: Record<string, unknown> = {}) => JSON.stringify({
+    month: '2026-11',
+    next_month: '2026-12',
+    costs: [
+      { category_id: categoryId, amount: 6000, amount_usd: 40, expense_date: '2026-11-30', paid_to: 'Meta', paid_by: 'Asha', note: 'Ads', owed: true },
+      { category_id: categoryId, amount: 8000, amount_usd: null, expense_date: '2026-11-30', paid_to: 'Operator', paid_by: 'Coversbee', note: 'Salary', owed: false },
+    ],
+    order: { number: 'DARAZ-2026-11', total: 600, items: [{ name: 'Daraz sale', qty: 1, lineTotal: 600 }], created_at: '2026-11-30T06:15:00Z' },
+    statement: { month: '2026-11', revenue: 600, expenses: 14000, profit: -13400, margin_percent: 0, opening_balance: null, closing_balance: 162600, balance_as_of: '2026-11-30T12:00:00Z', return_amount: 0, category_breakdown: [], top_products: [], top_colors: [], top_device_models: [] },
+    figures: { month: '2026-11' },
+    next_target: 60000,
+    ...change,
+  })
+  const counts = async () => (await db.query<Record<string, number>>(
+    `select (select count(*) from expenses)::int as expenses, (select count(*) from expense_repayments)::int as owed, (select count(*) from orders where source = 'manual')::int as sales,
+            (select count(*) from monthly_statements)::int as statements, (select count(*) from month_reports)::int as reports, (select coalesce(sum(amount), 0) from sales_targets)::int as target`
+  ))[0]
+  const addCategory = async () => (await db.query<{ id: string }>(`insert into expense_categories (name) values ('Close test') returning id`))[0].id
+
+  it('records the whole month once', () =>
+    inRollback(db, async () => {
+      const category = await addCategory()
+      await db.query(`select close_month($1::jsonb)`, [closing(category)])
+      expect(await counts()).toEqual({ expenses: 2, owed: 1, sales: 1, statements: 1, reports: 1, target: 60000 })
+      const [day] = await db.query(`select revenue::float8 as revenue, expenses::float8 as expenses from daily_metrics where day = '2026-11-30'`)
+      expect(day).toEqual({ revenue: 600, expenses: 14000 })
+      await expect(db.query(`select close_month($1::jsonb)`, [closing(category)])).rejects.toThrow(/already closed/)
+    }))
+  it('saves nothing when any part fails', () =>
+    inRollback(db, async () => {
+      const category = await addCategory()
+      await db.query('savepoint before_close')
+      await expect(db.query(`select close_month($1::jsonb)`, [closing(category, { next_target: -5 })])).rejects.toThrow(/check constraint/)
+      await db.query('rollback to savepoint before_close')
+      expect(await counts()).toEqual({ expenses: 0, owed: 0, sales: 0, statements: 0, reports: 0, target: 0 })
+    }))
+  it('cannot be run by logged-out visitors', () =>
+    inRollback(db, async () => {
+      await db.query('set local role anon')
+      await expect(db.query(`select close_month('{}'::jsonb)`)).rejects.toThrow(/permission denied/)
+    }))
+})
+
 describe('access', () => {
   it.each([
     'raw_blanxer_orders',
@@ -390,6 +482,11 @@ describe('access', () => {
     'ad_audience_by_product',
     'raw_blanxer_products',
     'restock_settings',
+    'sales_targets',
+    'expense_repayments',
+    'month_reports',
+    'automatic_emails',
+    'order_offers',
     'stg_product_variants',
     'variant_sales',
     'restock_suggestions',

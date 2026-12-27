@@ -1,3 +1,4 @@
+import { nepalMonth } from '@/lib/nepalTime'
 import { isRevenueOrder } from './orderFilters'
 
 export type OrderForMix = { status: string; createdAt: string; customerId: string | null }
@@ -26,7 +27,7 @@ export function customerMix(
 
   for (const order of real) {
     const customer = order.customerId!
-    const month = order.createdAt.slice(0, 7)
+    const month = nepalMonth(order.createdAt)
     if (!firstMonth.has(customer)) firstMonth.set(customer, month)
     if (!inRange(order)) continue
     const customers = seen.get(month) ?? new Set<string>()

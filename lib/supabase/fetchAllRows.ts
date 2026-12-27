@@ -23,11 +23,14 @@ export async function fetchAllRows<T>(
   orderColumn: string,
   // A unique column to break ties in orderColumn. Pass null when orderColumn
   // is already unique, as in views that have no `id`.
-  tiebreakColumn: string | null = 'id'
+  tiebreakColumn: string | null = 'id',
+  // Only rows whose orderColumn is at or after this time.
+  since?: string
 ): Promise<T[]> {
   async function readPage(offset: number): Promise<T[]> {
     let query = supabase.from(table).select(columns).order(orderColumn, { ascending: true })
     if (tiebreakColumn) query = query.order(tiebreakColumn, { ascending: true })
+    if (since) query = query.gte(orderColumn, since)
     const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1)
     if (error) throw new Error(`Failed to load ${table}: ${error.message}`)
     return (data ?? []) as unknown as T[]

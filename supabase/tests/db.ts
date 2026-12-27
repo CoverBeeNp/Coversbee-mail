@@ -6,7 +6,7 @@ import path from 'node:path'
 // CI sets DB_TEST_URL to a local Supabase Postgres (`supabase db start`),
 // which has already applied every migration. Without it, the tests run on
 // PGlite in memory, so they need no Docker: the migrations are applied here,
-// skipping 0003 to 0005, which need pg_cron, and the Supabase roles and auth
+// skipping 0003 to 0005 and 0028, which need pg_cron, and the Supabase roles and auth
 // functions they rely on are stubbed.
 //
 // Queries cast their results (::text, ::int, ::float8) so both drivers return
@@ -18,7 +18,7 @@ export type Db = {
 }
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations')
-const NEEDS_PG_CRON = /^000[345]_/
+const NEEDS_PG_CRON = /^(000[345]|0028)_/
 
 const SUPABASE_STUBS = `
   create role anon;

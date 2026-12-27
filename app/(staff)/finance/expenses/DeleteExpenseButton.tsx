@@ -19,7 +19,7 @@ export function DeleteExpenseButton({ id }: { id: string }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <button type="submit" className="btn-outline" disabled={pending}>Delete</button>
+      <button type="submit" className="cursor-pointer font-semibold text-negative underline-offset-2 hover:underline disabled:opacity-50" disabled={pending}>Delete</button>
     </form>
   )
 }

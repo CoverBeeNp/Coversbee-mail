@@ -54,7 +54,7 @@ Clean and report views are created `with (security_invoker = true)`, so they nev
 
 Reading `daily_metrics`:
 
-- Days are Nepal dates (`Asia/Kathmandu`). The finance pages still group by UTC date, so a month's total can differ slightly at its edges.
+- Days are Nepal dates (`Asia/Kathmandu`). The finance pages use the same Nepal days.
 - `gross_profit` is revenue less product cost only. Expenses already include stock purchases, so don't subtract both.
 - Lines with no cost (including a cost of 0, which means nobody entered it) count as zero cost, so `gross_profit` is overstated on a day with `lines_without_cost` above 0.
 - Ad figures are in the ad accounts' currency (`ad_currency`, USD for both accounts), and stay in USD. A value like `NPR,USD` means the day mixes currencies and `ad_spend` can't be used as it is. Days are each ad account's own days: CoversBee Ads uses Asia/Kathmandu, but the Instagram boost account (`502411478635503`) uses America/Chicago, so compare ads with orders by week or month. Hand-entered ad expenses stay in `expenses`: don't add the two together.
@@ -71,8 +71,13 @@ Reading `daily_metrics`:
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
 | `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1). The page shows them but has no form: change them in the Supabase dashboard |
+| `expense_repayments` | Expenses someone else paid that the business pays back: `paid_on` is null while owed, then the day the money left the bank |
+| `automatic_emails` | The order emails the app can send by itself. `on_since` is null while one is off, and only later orders are emailed |
+| `order_offers` | One row per order and automatic email, added before sending so it can't go out twice. `code` is the customer's personal discount code, with `expires_at` and `used_at` |
+| `sales_targets` | One row per month in which staff set the sales target on Today (`amount`, revenue without delivery). A month without one uses the latest before it, and 0 means no target |
 | `bank_balance` | One row: the balance staff last entered |
-| `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, locked when it was first saved and never recomputed. `lib/statements/ledger.ts` compares the change in balance with `daily_metrics` |
+| `month_reports` | The report made when a month is closed (`figures`, worked out by `lib/closing/monthReport.ts`), kept as it was that day. `close_month()` saves it with the month's costs, Daraz sales, statement and next target, all or nothing |
+| `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, locked when it was first saved and never recomputed. `lib/statements/ledger.ts` compares the change in balance with `daily_metrics`, leaving out expenses whose `paid_by` isn't Coversbee |
 | `blanxer_sync_state` | One row: when the last complete sync ran |
 | `zoho_oauth_state`, `system_status` | One row each: Zoho token and connection status |
 | `test_recipients` | Addresses allowed to receive test emails |

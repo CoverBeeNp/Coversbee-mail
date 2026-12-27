@@ -11,6 +11,7 @@ vi.mock('@/lib/zoho/client', () => ({ sendEmail: (...args: any[]) => sendEmailMo
 const orderUpdates: any[] = []
 const emailLogInserts: any[] = []
 let orderOverrides: any = {}
+let blocks: any[] = []
 
 function fakeSupabase() {
   return {
@@ -19,13 +20,16 @@ function fakeSupabase() {
         return {
           select: () => ({
             eq: (_col: string, id: string) => ({
+              gte: async () => ({ data: blocks, error: null }),
               single: async () => ({
-                data: id === 'log-1'
-                  ? { id: 'log-1', type: 'transactional', order_id: 'order-1', template_used: 'dispatched' }
+                data: id === 'log-old'
+                  ? { id: 'log-old', type: 'transactional', order_id: 'order-1', template_used: 'dispatched' }
+                  : id === 'log-1'
+                  ? { id: 'log-1', type: 'transactional', order_id: 'order-1', template_used: 'delivered' }
                   : id === 'log-marketing'
                     ? { id: 'log-marketing', type: 'marketing', customer_id: 'c1', template_used: 'campaign-1' }
                     : null,
-                error: id === 'log-1' || id === 'log-marketing' ? null : { message: 'not found' },
+                error: id.startsWith('log-') ? null : { message: 'not found' },
               }),
             }),
           }),
@@ -58,6 +62,8 @@ function fakeSupabase() {
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceClient: () => fakeSupabase() }))
 
+vi.mock('@/lib/customers/unsubscribed', () => ({ hasUnsubscribed: async () => true }))
+
 const { POST } = await import('./route')
 
 function fakeRequest(body: unknown): NextRequest {
@@ -69,6 +75,7 @@ describe('POST /api/email-log/retry', () => {
     orderUpdates.length = 0
     emailLogInserts.length = 0
     orderOverrides = {}
+    blocks = []
     requireStaffMock.mockReset()
     sendEmailMock.mockReset()
   })
@@ -90,10 +97,10 @@ describe('POST /api/email-log/retry', () => {
     expect(body.ok).toBe(true)
     expect(orderUpdates).toHaveLength(1)
     expect(orderUpdates[0].id).toBe('order-1')
-    expect(orderUpdates[0].values.status).toBe('dispatched')
+    expect(orderUpdates[0].values.status).toBe('delivered')
     expect(orderUpdates[0].values.status_updated_at).toBeTruthy()
     expect(emailLogInserts).toHaveLength(1)
-    expect(emailLogInserts[0]).toMatchObject({ status: 'sent', template_used: 'dispatched' })
+    expect(emailLogInserts[0]).toMatchObject({ status: 'sent', template_used: 'delivered' })
   })
 
   it('does not touch orders.status when the resend still fails', async () => {
@@ -123,5 +130,20 @@ describe('POST /api/email-log/retry', () => {
     const res = await POST({ json: async () => ({ emailLogId: 'log-marketing' }) } as unknown as NextRequest)
     expect(res.status).toBe(410)
     expect(sendEmailMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses to retry an email the app no longer sends', async () => {
+    requireStaffMock.mockResolvedValue({ id: 'staff-1' })
+    const res = await POST(fakeRequest({ emailLogId: 'log-old' }))
+    expect(res.status).toBe(410)
+    expect(sendEmailMock).not.toHaveBeenCalled()
+  })
+
+  it('waits after a Zoho block', async () => {
+    requireStaffMock.mockResolvedValue({ id: 'staff-1' })
+    blocks = [{ sent_at: new Date().toISOString(), error_message: 'Unusual sending activity detected' }]
+    const res = await POST(fakeRequest({ emailLogId: 'log-1' }))
+    expect(res.status).toBe(409)
+    expect(emailLogInserts).toHaveLength(0)
   })
 })

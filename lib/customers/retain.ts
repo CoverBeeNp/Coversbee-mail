@@ -1,7 +1,7 @@
 import { isRevenueOrder } from '@/lib/analytics/orderFilters'
 
-// Customers who have bought before but not recently, for staff to contact one
-// at a time by phone or WhatsApp. Bulk email isn't an option: Zoho blocks it.
+// Customers who have bought before but not recently, for staff to email one
+// at a time. Bulk email isn't an option: Zoho blocks it.
 export const RETAIN_DAY_OPTIONS = [60, 90, 180, 365]
 export const DEFAULT_RETAIN_DAYS = 90
 

@@ -2,21 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { suggestedEmail } from './suggestedEmail'
 
 describe('suggestedEmail', () => {
-  it('offers the current status first when the customer was never told', () => {
-    expect(suggestedEmail('dispatched', 'Shipped', [], true)).toBe('dispatched')
-    expect(suggestedEmail('delivered', 'Delivered', ['dispatched'], true)).toBe('delivered')
+  it('offers the email for an order that has ended', () => {
+    expect(suggestedEmail('delivered', 'Delivered', [], true)).toBe('delivered')
+    expect(suggestedEmail('cancelled', 'Cancelled', [], true)).toBe('cancelled')
   })
-  it('offers the next step once the current one is sent', () => {
-    expect(suggestedEmail('dispatched', 'Shipped', ['dispatched'], true)).toBe('out_for_delivery')
+  it('offers nothing while the order is on its way', () => {
+    expect(suggestedEmail('received', 'Pending', [], true)).toBeNull()
+    expect(suggestedEmail('dispatched', 'Shipped', [], true)).toBeNull()
+    expect(suggestedEmail('out_for_delivery', 'Delivery_Today', [], true)).toBeNull()
   })
-  it('skips the Received email', () => {
-    expect(suggestedEmail('received', 'Pending', [], true)).toBe('dispatched')
-  })
-  it('does not bring up old news on an old order', () => {
-    expect(suggestedEmail('delivered', 'Delivered', [], false)).toBeNull()
-  })
-  it('offers nothing when everything is sent, or the order came back', () => {
+  it('offers nothing when it is sent, old, or the order came back', () => {
     expect(suggestedEmail('delivered', 'Delivered', ['delivered'], true)).toBeNull()
+    expect(suggestedEmail('delivered', 'Delivered', [], false)).toBeNull()
     expect(suggestedEmail('cancelled', 'Returned', [], true)).toBeNull()
   })
 })

@@ -94,7 +94,10 @@ export function AdsReport({
   return (
     <div className="page space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-ink">Ads &amp; sales</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl font-bold text-ink">Ads &amp; sales</h1>
+          <Notes />
+        </div>
         <p className="mt-1 text-sm text-muted">
           Instagram boosts and what sold alongside them. Ad spend is in US dollars, as Meta bills it; sales are in rupees.
         </p>
@@ -122,7 +125,6 @@ export function AdsReport({
             designs={audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null}
           />
           <MonthTable months={months} />
-          <Notes />
         </>
       )}
     </div>

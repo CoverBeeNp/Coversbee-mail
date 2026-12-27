@@ -1,7 +1,8 @@
 import { unstable_cache } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase/server'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
-import { loadDailyMetrics, nepalToday, type DailyMetric } from '@/lib/metrics/dailyMetrics'
+import { loadDailyMetrics, type DailyMetric } from '@/lib/metrics/dailyMetrics'
+import { nepalToday } from '@/lib/nepalTime'
 import { loadAdDesigns, loadAdResults, loadAudience } from '@/lib/ads/loadAds'
 import { loadRestockRows } from '@/lib/restock/loadRestock'
 import { packRows, unpackRows } from './packRows'
@@ -20,7 +21,7 @@ const REPORT_MAX_AGE_SECONDS = 15 * 60
 
 // Change this when a saved list gains, loses or redefines a column: saved
 // copies outlive a deployment.
-const VERSION = 'v1'
+const VERSION = 'v2'
 
 function savedRows<T>(name: string, sources: ReportSource[], load: () => Promise<T[]>): () => Promise<T[]> {
   const read = unstable_cache(

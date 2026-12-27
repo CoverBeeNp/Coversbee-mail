@@ -26,9 +26,10 @@ describe('formatPercent', () => {
 })
 
 describe('formatDate', () => {
-  it('shows one date format, unaffected by the time of day', () => {
+  it('shows one date format, by the day in Nepal', () => {
     expect(formatDate('2026-10-31')).toBe('Oct 31, 2026')
-    expect(formatDate('2026-10-31T23:30:00.000Z')).toBe('Oct 31, 2026')
+    expect(formatDate('2026-10-31T18:14:00.000Z')).toBe('Oct 31, 2026')
+    expect(formatDate('2026-10-31T23:30:00.000Z')).toBe('Nov 1, 2026')
   })
 })
 

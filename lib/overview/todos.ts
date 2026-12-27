@@ -1,3 +1,4 @@
+import { nepalToday } from '@/lib/nepalTime'
 import { formatMonthLong } from '@/lib/format'
 import { previousMonthKey } from '@/lib/statements/monthKey'
 
@@ -23,16 +24,16 @@ export function buildTodos(input: TodoInput): Todo[] {
     { group: 'Orders', label: 'Follow up', count: input.dispatched, href: '/orders?status=dispatched', due: input.dispatched > 0 },
     { group: 'Orders', label: 'Confirm delivery', count: input.outForDelivery, href: '/orders?status=out_for_delivery', due: input.outForDelivery > 0 },
     { group: 'Orders', label: 'Chase late orders', count: input.lateOrders, href: '/overview#late', due: input.lateOrders > 0 },
-    { group: 'Emails', label: 'Send status emails', count: input.unsentEmails, href: '/orders?email=unsent', due: input.unsentEmails > 0 },
+    { group: 'Emails', label: 'Send order emails', count: input.unsentEmails, href: '/orders?email=unsent', due: input.unsentEmails > 0 },
     { group: 'Emails', label: 'Fix failed emails', count: input.failedSends, href: '/email-log?show=failed', due: input.failedSends > 0 },
   ]
 
-  const lastMonth = previousMonthKey(input.now.toISOString().slice(0, 7))
+  const lastMonth = previousMonthKey(nepalToday(input.now).slice(0, 7))
   candidates.push({
     group: 'Finance',
-    label: `Enter the ${formatMonthLong(lastMonth)} bank balance`,
+    label: `Close ${formatMonthLong(lastMonth)}`,
     count: null,
-    href: '/finance/statements',
+    href: `/finance/statements/${lastMonth}/close`,
     due: !input.statementMonths.includes(lastMonth),
   })
 

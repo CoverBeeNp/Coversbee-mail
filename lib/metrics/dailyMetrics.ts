@@ -1,3 +1,4 @@
+import { nepalToday } from '@/lib/nepalTime'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { toCsv } from '@/lib/csv'
@@ -71,10 +72,6 @@ export function monthlyFromDaily(rows: DayForMonth[]): MonthFromDaily[] {
     byMonth.set(key, month)
   }
   return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
-}
-
-export function nepalToday(now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 // The same figures day by day, for ranges too short to show by month. `month`

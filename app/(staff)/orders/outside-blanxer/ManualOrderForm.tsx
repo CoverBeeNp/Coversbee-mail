@@ -1,5 +1,6 @@
 'use client'
 
+import { fromNepalInput, nepalDay, toNepalInput } from '@/lib/nepalTime'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createManualOrder, findPossibleDuplicate, type PossibleDuplicate } from '@/lib/orders/manualOrders'
@@ -26,7 +27,7 @@ export function ManualOrderForm({
   const [qty, setQty] = useState('1')
   const [total, setTotal] = useState('')
   const [status, setStatus] = useState('Delivered')
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 16))
+  const [orderDate, setOrderDate] = useState(() => toNepalInput(new Date()))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [duplicateWarning, setDuplicateWarning] = useState<PossibleDuplicate | null>(null)
@@ -43,7 +44,7 @@ export function ManualOrderForm({
       qty: Number(qty),
       total: Number(total),
       status,
-      orderDate: new Date(orderDate).toISOString(),
+      orderDate: fromNepalInput(orderDate),
     })
     router.refresh()
     closeModal()
@@ -61,7 +62,7 @@ export function ManualOrderForm({
         const match = await findPossibleDuplicate({
           customerPhone,
           total: Number(total),
-          orderDate: new Date(orderDate).toISOString(),
+          orderDate: fromNepalInput(orderDate),
         })
         if (match) {
           setDuplicateWarning(match)
@@ -150,7 +151,7 @@ export function ManualOrderForm({
         <input id="status" type="text" className="field-input" value={status} onChange={(e) => setStatus(e.target.value)} required />
       </div>
       <div>
-        <label className="field-label" htmlFor="orderDate">Order date</label>
+        <label className="field-label" htmlFor="orderDate">Order date, Nepal time</label>
         <input
           id="orderDate"
           type="datetime-local"
@@ -165,7 +166,7 @@ export function ManualOrderForm({
         <div className="rounded-lg border border-gold/50 bg-gold/10 px-4 py-3 text-sm text-ink-soft">
           <p>
             This looks like it might be the same order as <strong>{duplicateWarning.orderNumber}</strong>, placed{' '}
-            {duplicateWarning.orderDate.slice(0, 10)} — same phone number and amount. Submitting again will add a second, separate order.
+            {nepalDay(duplicateWarning.orderDate)} — same phone number and amount. Submitting again will add a second, separate order.
           </p>
           <div className="mt-2 flex gap-2">
             <button type="button" className="btn-outline" onClick={() => setDuplicateWarning(null)}>

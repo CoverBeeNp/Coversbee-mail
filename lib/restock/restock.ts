@@ -13,12 +13,15 @@ export type RestockRow = {
   variant_id: string
   option_name: string | null
   variant_position: number | null
+  price: number | null
   cost_per_item: number | null
   stock: number
   units_7: number
   units_30: number
   units_90: number
   last_sale_day: string | null
+  // Days it could have sold in the last 90, from when the product was listed.
+  window_days: number
   weekly_rate: number
   weeks_left: number | null
   order_qty: number
@@ -51,12 +54,14 @@ export function toRestockRow(raw: Record<string, unknown>): RestockRow {
     variant_id: String(raw.variant_id),
     option_name: (raw.option_name as string | null) ?? null,
     variant_position: raw.variant_position === null || raw.variant_position === undefined ? null : num(raw.variant_position),
+    price: raw.price === null || raw.price === undefined ? null : num(raw.price),
     cost_per_item: raw.cost_per_item === null || raw.cost_per_item === undefined ? null : num(raw.cost_per_item),
     stock: num(raw.stock),
     units_7: num(raw.units_7),
     units_30: num(raw.units_30),
     units_90: num(raw.units_90),
     last_sale_day: raw.last_sale_day ? String(raw.last_sale_day).slice(0, 10) : null,
+    window_days: num(raw.window_days),
     weekly_rate: num(raw.weekly_rate),
     weeks_left: raw.weeks_left === null || raw.weeks_left === undefined ? null : num(raw.weeks_left),
     order_qty: num(raw.order_qty),

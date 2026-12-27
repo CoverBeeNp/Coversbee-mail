@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { answersProblem, buildMonthReport, newCosts, type MonthAnswers, type MonthFacts } from './monthReport'
+
+// A made-up month. Never put the store's real figures here: the repository is public.
+const facts: MonthFacts = {
+  month: '2026-11', website: 5000, staff: 45000, outside: 0, orders: 50, units: 60, best: [{ name: 'Silicon', units: 30 }],
+  cancelled: 0, returned: 1, productCost: 15000, unitsWithoutCost: 0, metaSpend: 40,
+  costs: [{ what: 'Stock', amount: 80000, paidBy: 'Coversbee', isAd: false, isCancelled: false }, { what: 'Stock', amount: 40000, paidBy: 'Asha', isAd: false, isCancelled: false }],
+  paidBack: 0, owed: 40000, opening: 200000, lastRevenue: 60000, lastProfit: 30000, target: 55000, darazEntered: false,
+}
+const answers: MonthAnswers = {
+  daraz: 600, darazItems: 1, adsUsd: 40, adsRate: 150, adsPaidBy: 'Asha', adsOwed: false, salary: 8000, cancelledDelivery: 0, others: [],
+  packagingPerItem: 20, bank: 170600, courier: 0, unpaid: 8000, nextTarget: 60000, notes: ' Good month ',
+}
+
+describe('buildMonthReport', () => {
+  it('adds up the whole month', () => {
+    const report = buildMonthReport(facts, answers)
+    expect(report.sales.total).toBe(50600)
+    expect(report.running).toMatchObject({ ads: 6000, packaging: 1220, total: 22220, profit: 28380 })
+    expect(report.running.margin).toBeCloseTo(56.1, 1)
+    // The salary was paid the month after, so it was still in the bank.
+    expect(report.bank).toMatchObject({ closing: 162600, change: -37400, paidTotal: 88000, expected: -37400, gap: 0, owed: 40000 })
+    expect(report.bank.byOthers.map((c) => c.what)).toEqual(['Stock, by Asha', 'Instagram ads, by Asha'])
+    expect(report.notes).toBe('Good month')
+  })
+  it('does not count ads or Daraz twice when they are already entered', () => {
+    const entered = { ...facts, outside: 600, darazEntered: true, costs: [...facts.costs, { what: 'Ads', amount: 6000, paidBy: 'Asha', isAd: true, isCancelled: false }] }
+    expect(newCosts(entered, answers).map((c) => c.kind)).toEqual(['salary'])
+    const report = buildMonthReport(entered, answers)
+    expect([report.sales.total, report.units, report.running.ads]).toEqual([50600, 60, 6000])
+  })
+  it('counts cancelled deliveries already in Expenses in the running costs', () => {
+    const entered = { ...facts, costs: [...facts.costs, { what: 'Courier', amount: 450, paidBy: 'Coversbee', isAd: false, isCancelled: true }] }
+    expect(buildMonthReport(entered, { ...answers, cancelledDelivery: 100 }).running.cancelledDelivery).toBe(550)
+  })
+  it('takes money paid back out of the bank, and adds ads that are owed back', () => {
+    const report = buildMonthReport({ ...facts, paidBack: 40000, owed: 0 }, { ...answers, adsOwed: true })
+    expect(report.bank).toMatchObject({ paidTotal: 128000, owed: 6000 })
+    // Nothing is owed when the business paid.
+    expect(newCosts(facts, { ...answers, adsOwed: true, adsPaidBy: 'coversbee' })[0].owed).toBe(false)
+  })
+  it('has no gap without a balance to start from', () => {
+    expect(buildMonthReport({ ...facts, opening: null }, answers).bank).toMatchObject({ change: null, gap: null })
+  })
+})
+
+describe('answersProblem', () => {
+  it('checks what was typed', () => {
+    expect(answersProblem(answers)).toBeNull()
+    expect(answersProblem({ ...answers, bank: -500 })).toBeNull()
+    expect(answersProblem({ ...answers, salary: -1 })).toMatch(/below zero/)
+    expect(answersProblem({ ...answers, bank: NaN })).toMatch(/number/)
+    expect(answersProblem({ ...answers, adsRate: 0 })).toMatch(/per dollar/)
+    expect(answersProblem({ ...answers, darazItems: 0 })).toMatch(/Daraz/)
+    expect(answersProblem({ ...answers, others: [{ what: '', categoryId: 'c', amount: 5, paidBy: '' }] })).toMatch(/what each/)
+  })
+})

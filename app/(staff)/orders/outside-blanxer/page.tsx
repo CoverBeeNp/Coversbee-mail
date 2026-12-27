@@ -1,3 +1,4 @@
+import { nepalDay } from '@/lib/nepalTime'
 import type { Metadata } from 'next'
 import { listManualOrders, getNextManualOrderNumber } from '@/lib/orders/manualOrders'
 import { listDeviceModelOptions } from '@/lib/orders/deviceModelOptions'
@@ -21,7 +22,7 @@ export default async function OrdersPage() {
   const csv = toCsv(
     ['Date', 'Order #', 'Customer', 'Phone', 'Product', 'Color', 'Model', 'Qty', 'Total', 'Status'],
     orders.map((order) => [
-      order.orderDate.slice(0, 10),
+      nepalDay(order.orderDate),
       order.orderNumber,
       order.customerName,
       order.customerPhone,
