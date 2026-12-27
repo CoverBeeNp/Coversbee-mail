@@ -37,7 +37,7 @@ describe('finance server functions require a login', () => {
   beforeEach(() => createServiceClientMock.mockClear())
 
   it('covers every server function', () => {
-    expect(cases.length).toBe(29)
+    expect(cases.length).toBe(30)
   })
 
   it.each(cases)('$label rejects without a login and never reaches the database', async ({ fn }) => {

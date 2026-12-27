@@ -428,7 +428,7 @@ describe('close_month', () => {
     month: '2026-11',
     next_month: '2026-12',
     costs: [
-      { category_id: categoryId, amount: 6000, amount_usd: 40, expense_date: '2026-11-30', paid_to: 'Meta', paid_by: 'Asha', note: 'Ads', owed: true },
+      { category_id: categoryId, amount: 6000, amount_usd: 40, expense_date: '2026-11-30', paid_to: 'Meta', paid_by: 'Asha', note: 'Ads', owed: true, repay_to: 'Bina' },
       { category_id: categoryId, amount: 8000, amount_usd: null, expense_date: '2026-11-30', paid_to: 'Operator', paid_by: 'Coversbee', note: 'Salary', owed: false },
     ],
     order: { number: 'DARAZ-2026-11', total: 600, items: [{ name: 'Daraz sale', qty: 1, lineTotal: 600 }], created_at: '2026-11-30T06:15:00Z' },
@@ -448,6 +448,7 @@ describe('close_month', () => {
       const category = await addCategory()
       await db.query(`select close_month($1::jsonb)`, [closing(category)])
       expect(await counts()).toEqual({ expenses: 2, owed: 1, sales: 1, statements: 1, reports: 1, target: 60000 })
+      expect(await db.query(`select repay_to, paid_on from expense_repayments`)).toEqual([{ repay_to: 'Bina', paid_on: null }])
       const [day] = await db.query(`select revenue::float8 as revenue, expenses::float8 as expenses from daily_metrics where day = '2026-11-30'`)
       expect(day).toEqual({ revenue: 600, expenses: 14000 })
       await expect(db.query(`select close_month($1::jsonb)`, [closing(category)])).rejects.toThrow(/already closed/)

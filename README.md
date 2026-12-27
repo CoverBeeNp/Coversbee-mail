@@ -56,6 +56,7 @@ flowchart LR
 
 - **Blanxer is the source of truth for orders.** Sync reads Blanxer's full order list, fetches details only for orders that changed, and saves both the app's order row and the full Blanxer payload (`raw_blanxer_orders`). It never deletes anything and never sends email.
 - **Meta ad figures** are read per boost per day from both ad accounts (`raw_meta_ad_insights`), at most every 6 hours, re-reading the last 28 days because Meta revises them.
+- **Website visits** are read from the Google Analytics Data API when the Website page is opened, and kept for an hour (`lib/website/`). They are not stored in the database.
 - **Three data layers, all in Postgres:** raw tables keep each source's payload as sent; `stg_*` views turn them into clean rows with each business rule written once (what counts as revenue, the Nepal day, order channel, missing costs); report views such as `daily_metrics` add them up for pages and the CSV. Every table and view is described in [docs/data-model.md](docs/data-model.md).
 - **Two order statuses.** `blanxer_status` is Blanxer's own status and drives revenue (Cancelled and Returned don't count, and the delivery charge is left out). `status` is the app's email workflow status: Delivered and Cancelled always apply, and in-between statuses only move forward. A null `status` means the order isn't in the workflow (historical orders and sales outside Blanxer).
 - **Money:** sales are in rupees; ad spend stays in US dollars, as Meta bills it, except that closing a month records it in Expenses in rupees at the rate staff give. Statements are frozen once generated.
@@ -72,7 +73,7 @@ flowchart LR
 
 | Path | What's there |
 | --- | --- |
-| `app/(staff)/` | Logged-in pages: `overview` (Today), `orders`, `customers`, `email-log`, `finance` (Data, Ads & sales, expenses, statements) |
+| `app/(staff)/` | Logged-in pages: `overview` (Today), `orders`, `customers`, `email-log`, `finance` (Data, Ads & sales, Website, restock, expenses, statements) |
 | `app/api/` | Route handlers: Blanxer and Meta sync, `cron/*`, status emails, email retry, daily CSV, auth |
 | `app/login`, `forgot-password`, `reset-password`, `unsubscribe` | Public pages |
 | `proxy.ts` | The login check for pages and API routes (Next.js middleware) |
@@ -104,6 +105,8 @@ Copy `.env.example` to `.env.local` and fill in. In production they're set in Ve
 | `META_ADS_TOKEN` | Meta system user token with `ads_read` only, from the CoversBee Ads business portfolio (Settings → Users → System users). Optional: without it, ad figures are skipped. Server-only. |
 | `META_AD_ACCOUNT_ID` | The ad accounts to read, comma-separated: `1194456349534792` (CoversBee Ads) and `502411478635503` (the account Instagram boosts are billed to). Each must be assigned to the system user with View performance. |
 | `META_API_VERSION` | Optional. Marketing API version, default `v25.0`. Set it when Meta retires that version. |
+| `GA4_PROPERTY_ID` | The number of the shop's Google Analytics property (Admin → Property details), not the `G-` code. Optional: without it, the Website page says it isn't connected. |
+| `GA4_SERVICE_ACCOUNT_KEY` | The whole JSON key of a Google Cloud service account with the Viewer role on that property. The Google Analytics Data API must be enabled in its project. Server-only. |
 | `CRON_SECRET` | A long random string (`openssl rand -hex 32`). The same value goes in the GitHub repository secret `CRON_SECRET`. Server-only. |
 | `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` | Zoho Mail OAuth credentials (see below). Server-only. |
 | `ZOHO_ACCOUNT_ID` | The Zoho Mail account ID for the sending mailbox. |

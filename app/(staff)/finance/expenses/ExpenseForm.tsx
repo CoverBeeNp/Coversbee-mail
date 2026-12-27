@@ -8,15 +8,18 @@ import { saveRepayment, type Repayment } from '@/lib/expenses/repayments'
 import { BUSINESS_PAYER, isBusinessPayer } from '@/lib/statements/paidBy'
 import type { ExpenseCategory } from '@/lib/expenses/categories'
 import { useModalClose } from '../Modal'
+import { RepaidTo } from '../RepaidTo'
 
 export function ExpenseForm({
   categories,
   existing,
   repayment,
+  people,
 }: {
   categories: ExpenseCategory[]
   existing?: Expense
   repayment?: Repayment
+  people: string[]
 }) {
   const router = useRouter()
   const closeModal = useModalClose()
@@ -28,6 +31,7 @@ export function ExpenseForm({
   const [paidBy, setPaidBy] = useState(existing?.paidBy ?? '')
   const [note, setNote] = useState(existing?.note ?? '')
   const [owed, setOwed] = useState(repayment !== undefined)
+  const [repayTo, setRepayTo] = useState(repayment?.repayTo ?? '')
   const [paidBackOn, setPaidBackOn] = useState(repayment?.paidOn ?? '')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,7 +56,7 @@ export function ExpenseForm({
       const { id } = savedId ? await updateExpense(savedId, input) : await createExpense(input)
       setSavedId(id)
       if ((byOther && owed) || repayment) {
-        const problem = await saveRepayment(id, byOther && owed, paidBackOn || null)
+        const problem = await saveRepayment(id, byOther && owed, paidBackOn || null, repayTo || null)
         if (problem) {
           setError(`The expense is saved. ${problem}`)
           return
@@ -92,10 +96,7 @@ export function ExpenseForm({
       </div>
       {byOther && (
         <div className="space-y-3 rounded-lg border border-line bg-paper px-4 py-3">
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <input type="checkbox" checked={owed} onChange={(e) => setOwed(e.target.checked)} />
-            {BUSINESS_PAYER} pays this back to {paidBy.trim()}
-          </label>
+          <RepaidTo payer={paidBy} people={people} owed={owed} onOwed={setOwed} value={repayTo} onChange={setRepayTo} />
           {owed && (
             <div>
               <label className="field-label" htmlFor="paidBackOn">Paid back on (leave empty until it is)</label>

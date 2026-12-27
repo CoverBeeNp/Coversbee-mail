@@ -2,22 +2,18 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
 import { getAdResults, getLineFacts, getOrderFacts } from '@/lib/reports/cachedReports'
 import { listRepayments } from '@/lib/expenses/repayments'
-import { bankTiming } from '@/lib/statements/paidBy'
+import { bankTiming, isAdCost, isBusinessPayer, otherPayers, sumOwed } from '@/lib/statements/paidBy'
 import { previousMonthKey } from '@/lib/statements/monthKey'
 import { normalizeKey } from '@/lib/analytics/nameGrouping'
 import { PACKAGING_PER_ITEM, type MonthFacts, type MonthReport } from './monthReport'
 
 type ExpenseRow = { id: string; amount: number; amount_usd: number | null; expense_date: string; paid_by: string | null; paid_to: string | null; note: string | null; category: { name: string } | null }
 
-export type ClosingStart = { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number }
+export type ClosingStart = { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string }
 
-const AD = /\b(ads?|meta|instagram|facebook|boosts?)\b/i
 const SALARY = 'Salary & Wages'
 const FALLBACK_RATE = 152
 const MISSING_TABLE = ['42P01', 'PGRST205']
-
-export const isAdCost = (row: { category: { name: string } | null; paid_to: string | null; note: string | null }) =>
-  row.category?.name === 'Marketing & Advertising' && AD.test(`${row.paid_to ?? ''} ${row.note ?? ''}`)
 
 export const darazOrderNumber = (month: string) => `DARAZ-${month}`
 
@@ -25,7 +21,7 @@ export const darazOrderNumber = (month: string) => `DARAZ-${month}`
 // role: call only after requireUser().
 export async function loadClosingStart(supabase: SupabaseClient, month: string): Promise<ClosingStart> {
   const before = previousMonthKey(month)
-  const [orders, lines, ads, expenses, repayments, opening, target, lastReport] = await Promise.all([
+  const [orders, lines, ads, expenses, repayments, opening, target, lastReport, saved] = await Promise.all([
     getOrderFacts(),
     getLineFacts(),
     getAdResults(),
@@ -34,8 +30,9 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
     supabase.from('monthly_statements').select('closing_balance').eq('month', before).maybeSingle(),
     supabase.from('sales_targets').select('amount').lte('month', month).order('month', { ascending: false }).limit(1).maybeSingle(),
     supabase.from('month_reports').select('month, figures').lt('month', month).order('month', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('monthly_statements').select('*').eq('month', month).maybeSingle(),
   ])
-  for (const { error } of [opening, target, lastReport]) {
+  for (const { error } of [opening, target, lastReport, saved]) {
     // Migrations 0024 to 0026 can reach the database after the app does.
     if (error && !MISSING_TABLE.includes(error.code)) throw new Error(`Failed to load the month: ${error.message}`)
   }
@@ -56,7 +53,8 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
     best.set(normalizeKey(name), entry)
   }
 
-  const timing = bankTiming(expenses, repayments)
+  const timing = bankTiming(expenses.map((e) => ({ ...e, isAd: isAdCost(e) })), repayments, month)
+  const marked = new Set(repayments.map((r) => r.expenseId))
   const recent = [...expenses].filter((e) => e.expense_date.slice(0, 7) <= month).reverse()
   const costs = expenses.filter((e) => inMonth(e.expense_date))
   const lastDollar = recent.find((e) => e.amount_usd)
@@ -77,10 +75,11 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
       productCost: items.reduce((sum, l) => sum + Number(l.line_cost ?? 0), 0),
       unitsWithoutCost: count(items.filter((l) => l.line_cost === null)),
       metaSpend: Math.round(ads.filter((a) => inMonth(a.day)).reduce((sum, a) => sum + Number(a.spend ?? 0), 0) * 100) / 100,
-      costs: costs.map((e) => ({ what: [e.paid_to?.trim() || e.category?.name || 'Expense', e.note?.trim()].filter(Boolean).join(': '), amount: Number(e.amount), paidBy: e.paid_by, isAd: isAdCost(e), isCancelled: e.category?.name === 'Courier & Logistics' && /cancel/i.test(e.note ?? '') })),
+      costs: costs.map((e) => ({ what: [e.paid_to?.trim() || e.category?.name || 'Expense', e.note?.trim()].filter(Boolean).join(': '), amount: Number(e.amount), paidBy: e.paid_by, isAd: isAdCost(e), paidBack: isAdCost(e) && marked.has(e.id) && !isBusinessPayer(e.paid_by), isCancelled: e.category?.name === 'Courier & Logistics' && /cancel/i.test(e.note ?? '') })),
       paidBack: timing.paidBack.get(month) ?? 0,
-      owed: timing.owed.reduce((sum, o) => sum + o.amount, 0),
-      opening: opening.data ? Number(opening.data.closing_balance) : null,
+      adsOwed: timing.adsOwedAt(month),
+      owed: timing.owed,
+      opening: opening.data ? Number(opening.data.closing_balance) - sumOwed(timing.adsOwedAt(before)) : null,
       lastRevenue: revenue(orders.filter((o) => o.is_revenue && inMonth(o.order_day, before))),
       lastProfit: lastReport.data?.month === before ? (last?.running.profit ?? null) : null,
       target: Number(target.data?.amount ?? 0) || null,
@@ -92,5 +91,8 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
     adsPaidBy: lastAd?.paid_by?.trim() ?? '',
     // Whatever the last closed month used.
     packaging: last?.running.packagingPerItem ?? PACKAGING_PER_ITEM,
+    // Written on the month's statement before it was closed.
+    notes: saved.data?.notes ?? '',
+    people: otherPayers(expenses.map((e) => e.paid_by)),
   }
 }

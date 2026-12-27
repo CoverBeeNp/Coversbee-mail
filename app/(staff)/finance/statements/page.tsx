@@ -8,9 +8,8 @@ import { nepalToday } from '@/lib/nepalTime'
 import { listStatements } from '@/lib/statements/statements'
 import { listClosedMonths } from '@/lib/closing/closeMonth'
 import { MATCH_WITHIN, monthLedger } from '@/lib/statements/ledger'
-import { listRepayments } from '@/lib/expenses/repayments'
-import { BUSINESS_PAYER, bankTiming, type PaidExpense } from '@/lib/statements/paidBy'
-import { fetchAllRows } from '@/lib/supabase/fetchAllRows'
+import { BUSINESS_PAYER } from '@/lib/statements/paidBy'
+import { loadTiming } from '@/lib/statements/loadTiming'
 import { previousMonthKey } from '@/lib/statements/monthKey'
 import { formatMonthLong, formatRupees } from '@/lib/format'
 import { PageNotes } from '../../PageNotes'
@@ -30,18 +29,16 @@ export default async function StatementsPage() {
   await requireUser()
   const now = currentTime()
   const service = createServiceClient()
-  const [statements, dailyRows, bank, expenses, repayments, closed] = await Promise.all([
+  const [statements, dailyRows, bank, timing, closed] = await Promise.all([
     listStatements(),
     getDailyMetrics(),
     service.from('bank_balance').select('amount, updated_at').eq('id', true).single(),
-    fetchAllRows<PaidExpense>(service, 'expenses', 'id, amount, expense_date, paid_by', 'expense_date'),
-    listRepayments(),
+    loadTiming(service),
     listClosedMonths(),
   ])
   if (bank.error) throw new Error(`Failed to load the bank balance: ${bank.error.message}`)
 
   const thisMonth = nepalToday(now).slice(0, 7)
-  const timing = bankTiming(expenses, repayments)
   const rows = monthLedger(monthlyFromDaily(dailyRows), statements, previousMonthKey(thisMonth), timing)
   // Last month until it has a balance, then the current one as a preview.
   const lastMonth = previousMonthKey(thisMonth)
@@ -57,10 +54,11 @@ export default async function StatementsPage() {
             <h1 className="text-2xl font-bold text-ink">Statements</h1>
             <PageNotes
               notes={[
-                `Our data is revenue less the expenses ${BUSINESS_PAYER} paid that month, using what is entered now. Expenses with anyone else under Payment by are left out, until the day they are paid back, because the money hadn't left the bank. They still count in profit on their own date.`,
+                `Our data is revenue less the expenses ${BUSINESS_PAYER} paid that month, using what is entered now. Expenses with anyone else under Payment by are left out, until the day they are paid back, because the money hadn't left the bank. They still count in profit on their own date. `,
+                `Ads are different. When ${BUSINESS_PAYER} pays someone back for ads, they count as its own cost that month, and come off the month-end balance until they are paid back.`,
                 'Type in the balance as it was on the last day of the month. A balance from a few days earlier puts those days in the wrong month. If the bank holds less than our data says, a missing expense is the usual cause.',
                 `A month matches when the bank and our data are within ${formatRupees(MATCH_WITHIN)}.`,
-                <>Other reasons for a gap: cash the courier hasn&apos;t paid over yet, delivery charges, loan payments, or the owner putting money in or taking it out.</>,
+                <>Other reasons for a gap: money still with NCM or Fonepay that was left out of the balance, delivery charges, loan payments, or the owner putting money in or taking it out.</>,
                 'Closing a month saves its costs to Expenses and its report as it was that day. For ads it uses what Meta recorded, at the rate you give, unless ads are already in Expenses for the month.',
                 "Saving a month's balance also locks its statement, which keeps the figures as they were that day. Correcting the balance later changes only the balance.",
                 'Months follow Nepal time, as on the Data page.',
@@ -75,11 +73,11 @@ export default async function StatementsPage() {
       {latest && latest.endBalance !== null ? (
         <section className="card">
           <h2 className="mb-4 font-semibold text-ink">{formatMonthLong(latest.month)}: does the bank agree?</h2>
-          <BankCheck start={latest.change === null ? null : latest.endBalance - latest.change} sales={latest.revenue} paid={latest.expenses} closing={latest.endBalance} />
+          <BankCheck start={latest.change === null ? null : latest.endBalance - latest.change} sales={latest.revenue} paid={latest.expenses} closing={latest.endBalance} adsOwed={timing.adsOwedAt(latest.month)} />
           {latest.change === null && <p className="mt-4 text-sm text-muted">Add the balance at the end of {formatMonthLong(previousMonthKey(latest.month))} to check this month.</p>}
           {timing.owed.length > 0 && (
             <p className="mt-4 border-t border-line pt-4 text-sm text-ink-soft">
-              {BUSINESS_PAYER} still has to pay back {timing.owed.map((o) => `${o.name} ${formatRupees(o.amount)}`).join(', ')}. That money is in the balance until then. <Link href="/finance/expenses" className="text-link">See what for</Link>
+              Kept separate and not taken off above: {timing.owed.map((o) => `${formatRupees(o.amount)} to pay back to ${o.name}`).join(', ')}. <Link href="/finance/expenses" className="text-link">See what for</Link>
             </p>
           )}
         </section>

@@ -7,6 +7,7 @@ describe('activeHref', () => {
     ['/orders/abc', '/orders'],
     ['/finance', '/finance'],
     ['/finance/ads', '/finance/ads'],
+    ['/finance/website', '/finance/website'],
     ['/orders/outside-blanxer', '/orders/outside-blanxer'],
     ['/customers', '/customers'],
     ['/customers/retain', '/customers/retain'],
