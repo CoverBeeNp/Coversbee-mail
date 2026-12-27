@@ -1,3 +1,4 @@
+import { DAILY_TREND_MAX_DAYS } from '@/lib/ads/adInsights'
 import { normalizeKey } from '@/lib/analytics/nameGrouping'
 import type { LineFact, OrderFact } from '@/lib/reports/cachedReports'
 import { designName, phonesOf } from '@/lib/restock/phones'
@@ -199,7 +200,6 @@ export function websiteOrderDays(orders: OrderFact[], range: Range): string[] {
 }
 
 export type TrendPoint = { start: string; visits: number; orders: number }
-export const DAILY_TREND_MAX_DAYS = 45
 
 function addDays(day: string, count: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10)

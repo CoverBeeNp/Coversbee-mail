@@ -48,7 +48,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: Prom
     return shell(
       <div className="card max-w-prose space-y-2 text-sm">
         <h2 className="font-semibold text-ink">Google Analytics isn&apos;t connected yet</h2>
-        <p className="text-ink-soft">Add <strong>GA4_PROPERTY_ID</strong> and <strong>GA4_SERVICE_ACCOUNT_KEY</strong> to the app&apos;s settings in Vercel, then redeploy. The README says what goes in each one.</p>
+        <p className="text-ink-soft">Add <strong>GA4_PROPERTY_ID</strong> and <strong>GA4_SERVICE_ACCOUNT_KEY</strong> to the app&apos;s settings in Vercel, then redeploy. docs/setup.md in the code says what goes in each one.</p>
       </div>
     )
   }
