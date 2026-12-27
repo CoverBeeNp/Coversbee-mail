@@ -117,19 +117,20 @@ export function MonthReportView({ report, balanceEntered = true }: { report: Mon
       </div>
 
       <ReportSection title="Bank balance">
-        <BankCheck start={bank.opening} sales={sales.total} paid={bank.paidTotal} closing={balanceEntered ? bank.closing : null} />
+        <BankCheck start={bank.opening} sales={sales.total} paid={bank.paidTotal} closing={balanceEntered ? bank.closing : null} adsOwed={bank.adsOwed} />
         <div className="mt-6 grid grid-cols-1 gap-x-10 gap-y-6 @3xl:grid-cols-2">
           <div>
-            {bank.paid.length === 0 ? <p className="text-sm text-muted">No cost was paid from the bank.</p> : <NumberTable columns={['Costs paid from the bank', 'Amount']} rows={[...bank.paid.map((p) => ({ label: p.what, values: [rupees(p.amount)] })), { label: 'Total', values: [rupees(bank.paidTotal)], strong: true }]} />}
+            {bank.paid.length === 0 ? <p className="text-sm text-muted">No costs this month.</p> : <NumberTable columns={['Costs Coversbee paid or owes', 'Amount']} rows={[...bank.paid.map((p) => ({ label: p.what, values: [rupees(p.amount)] })), { label: 'Total', values: [rupees(bank.paidTotal)], strong: true }]} />}
           </div>
           <div>
             <NumberTable
               columns={['Closing balance', 'Amount']}
               rows={[
                 { label: `In the bank on ${dayName(lastDayOf(report.month))}`, values: [rupees(bank.bank)] },
-                { label: 'Still with the courier', values: [rupees(bank.courier)] },
+                { label: 'Still with NCM and Fonepay', values: [rupees(bank.courier)] },
                 ...(bank.unpaid > 0 ? [{ label: 'Costs not paid by then', values: [rupees(-bank.unpaid)] }] : []),
-                { label: 'Total', values: [rupees(bank.closing)], strong: true },
+                ...bank.adsOwed.map((o) => ({ label: `Ads to pay back to ${o.name}`, values: [rupees(-o.amount)] })),
+                { label: 'Final balance', values: [rupees(bank.closing)], strong: true },
               ]}
             />
           </div>
@@ -139,7 +140,7 @@ export function MonthReportView({ report, balanceEntered = true }: { report: Mon
             </div>
           )}
         </div>
-        {bank.owed > 0 && <Words>Coversbee still has to pay back {rupees(bank.owed)}.</Words>}
+        {bank.owed.length > 0 && <Words>Kept separate and not taken off above: {bank.owed.map((o) => `${rupees(o.amount)} to pay back to ${o.name}`).join(', ')}.</Words>}
       </ReportSection>
 
       {report.notes && (

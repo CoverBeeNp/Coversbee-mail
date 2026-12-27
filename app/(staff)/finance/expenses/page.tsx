@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { listExpenses } from '@/lib/expenses/expenses'
 import { listExpenseCategories } from '@/lib/expenses/categories'
 import { listRepayments } from '@/lib/expenses/repayments'
-import { bankTiming, isBusinessPayer } from '@/lib/statements/paidBy'
+import { bankTiming, isBusinessPayer, otherPayers } from '@/lib/statements/paidBy'
 import { nepalToday } from '@/lib/nepalTime'
 import type { Spend } from '@/lib/expenses/spending'
 import { ExpensesBoard } from './ExpensesBoard'
@@ -20,14 +20,17 @@ export default async function ExpensesPage() {
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
   const today = nepalToday(new Date())
 
-  const paidBackOn = new Map(repayments.map((r) => [r.expenseId, r.paidOn]))
-  const { owed } = bankTiming(expenses.map((e) => ({ id: e.id, amount: e.amount, expense_date: e.expenseDate, paid_by: e.paidBy })), repayments)
-  const toPayBack = expenses.filter((e) => paidBackOn.get(e.id) === null && !isBusinessPayer(e.paidBy))
-  // "To pay back", "Paid back Dec 5, 2026", or nothing.
+  const repaid = new Map(repayments.map((r) => [r.expenseId, r]))
+  // All of it in one list here, ads included.
+  const { owed } = bankTiming(expenses.map((e) => ({ id: e.id, amount: e.amount, expense_date: e.expenseDate, paid_by: e.paidBy, isAd: false })), repayments)
+  const toPayBack = expenses.filter((e) => repaid.get(e.id)?.paidOn === null && !isBusinessPayer(e.paidBy))
+  // "To pay back", "Paid back Dec 5, 2026", or nothing. Named when it goes to
+  // someone other than whoever paid.
   const payBackNote = (id: string, paidBy: string | null) => {
-    const day = paidBackOn.get(id)
-    if (day === undefined || isBusinessPayer(paidBy)) return null
-    return day === null ? 'To pay back' : `Paid back ${formatDate(day)}`
+    const repayment = repaid.get(id)
+    if (!repayment || isBusinessPayer(paidBy)) return null
+    const to = repayment.repayTo ? ` to ${repayment.repayTo}` : ''
+    return repayment.paidOn === null ? `To pay back${to}` : `Paid back${to} ${formatDate(repayment.paidOn)}`
   }
 
   const rows: Spend[] = expenses.map((e) => ({
@@ -52,7 +55,7 @@ export default async function ExpensesPage() {
               notes={[
                 'An expense counts in the month of its date, on the Data page, Today and Statements.',
                 'Enter stock here when you pay for it. It counts in full that month, not as the cases sell.',
-                'When someone else pays, such as ads on a partner\'s card, enter it once under their name. Paying them back later is not a second expense: mark it as paid back, and Statements takes the money out of the bank that day.',
+                'When someone else pays, such as ads on a partner\'s card, enter it once under their name. Paying them back later is not a second expense: mark it as paid back, and Statements takes the money out of the bank that day. Ads being paid back come off the month-end balance straight away.',
                 'Only the rupee amount is added up. The dollar amount is for reference.',
                 'Boosts paid to Meta count once they are entered here, by hand or by closing the month in Statements. Ads & sales shows what Meta reports.',
               ]}
@@ -60,10 +63,10 @@ export default async function ExpensesPage() {
           </div>
           <p className="mt-1 max-w-prose text-sm text-muted">What the store spends, what it goes on and who pays.</p>
         </div>
-        <AddExpenseModal categories={categories} />
+        <AddExpenseModal categories={categories} people={otherPayers(expenses.map((e) => e.paidBy))} />
       </div>
       {toPayBack.length > 0 && (
-        <OwedBackCard items={toPayBack.map((e) => ({ id: e.id, paidBy: e.paidBy!.trim(), paidTo: e.paidTo, amount: e.amount, date: e.expenseDate }))} totals={owed} today={today} />
+        <OwedBackCard items={toPayBack.map((e) => ({ id: e.id, repayTo: repaid.get(e.id)?.repayTo ?? e.paidBy!.trim(), paidTo: e.paidTo, amount: e.amount, date: e.expenseDate }))} totals={owed} today={today} />
       )}
       {rows.length === 0 ? (
         <p className="card text-sm text-muted">No expenses yet. Press Add expense to enter the first one.</p>

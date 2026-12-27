@@ -8,6 +8,7 @@ import { BUSINESS_PAYER, isBusinessPayer } from '@/lib/statements/paidBy'
 import { lastDayOf, nextMonthKey } from '@/lib/statements/monthKey'
 import { formatCount, formatDate, formatMonthLong, formatRupees } from '@/lib/format'
 import { MonthReportView } from '../../MonthReportView'
+import { RepaidTo } from '../../../RepaidTo'
 
 type OtherRow = { key: number; what: string; categoryId: string; amount: string; paidBy: string }
 type Category = { id: string; name: string }
@@ -35,13 +36,14 @@ function Part({ title, about, children }: { title: string; about?: React.ReactNo
   )
 }
 
-export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, categories, ended }: { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number; categories: Category[]; ended: boolean }) {
+export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, people, notes, categories, ended }: { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string; categories: Category[]; ended: boolean }) {
   const router = useRouter()
   const [form, setForm] = useState({
     daraz: '', darazItems: '', adsUsd: start(facts.metaSpend), adsRate: String(rate), adsPaidBy, salary: start(salary), cancelledDelivery: '',
-    packagingPerItem: String(packaging), bank: '', courier: '', unpaid: '', nextTarget: '', notes: '',
+    packagingPerItem: String(packaging), bank: '', courier: '', unpaid: '', nextTarget: '', notes,
   })
   const [adsOwed, setAdsOwed] = useState(false)
+  const [adsRepayTo, setAdsRepayTo] = useState('')
   const [others, setOthers] = useState<OtherRow[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +52,7 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, cate
   const setOther = (key: number, change: Partial<OtherRow>) => setOthers((rows) => rows.map((row) => (row.key === key ? { ...row, ...change } : row)))
 
   const answers: MonthAnswers = {
-    daraz: Number(form.daraz), darazItems: Number(form.darazItems), adsUsd: Number(form.adsUsd), adsRate: Number(form.adsRate), adsPaidBy: form.adsPaidBy, adsOwed,
+    daraz: Number(form.daraz), darazItems: Number(form.darazItems), adsUsd: Number(form.adsUsd), adsRate: Number(form.adsRate), adsPaidBy: form.adsPaidBy, adsOwed, adsRepayTo,
     salary: Number(form.salary), cancelledDelivery: Number(form.cancelledDelivery), packagingPerItem: Number(form.packagingPerItem),
     others: others.map((o) => ({ what: o.what, categoryId: o.categoryId, amount: Number(o.amount), paidBy: o.paidBy })),
     bank: Number(form.bank), courier: Number(form.courier), unpaid: Number(form.unpaid),
@@ -109,10 +111,7 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, cate
                 <input type="text" className="field-input mt-1 font-normal" value={form.adsPaidBy} onChange={(e) => set('adsPaidBy')(e.target.value)} placeholder={BUSINESS_PAYER} />
               </label>
               {!isBusinessPayer(form.adsPaidBy) && (
-                <label className="flex items-center gap-2 text-sm text-ink">
-                  <input type="checkbox" checked={adsOwed} onChange={(e) => setAdsOwed(e.target.checked)} />
-                  {BUSINESS_PAYER} pays this back to {form.adsPaidBy.trim()}
-                </label>
+                <RepaidTo payer={form.adsPaidBy} people={people} owed={adsOwed} onOwed={setAdsOwed} value={adsRepayTo} onChange={setAdsRepayTo} />
               )}
               <p className="text-sm text-ink-soft">Records {rupees(answers.adsUsd * answers.adsRate || 0)} in Expenses.</p>
             </>
@@ -165,13 +164,13 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, cate
           <p className="text-sm text-ink-soft">{formatCount(report.units)} {report.units === 1 ? 'item' : 'items'} come to {rupees(report.running.packaging || 0)}. This only counts in the report&apos;s profit. What you pay for packaging goes in Expenses when you buy it.</p>
         </Part>
 
-        <Part title="Bank balance" about={`On ${lastDay}, from the bank statement.`}>
+        <Part title="Bank balance" about={`On ${lastDay}. Count the money in the bank, and what NCM and Fonepay hold that hasn't reached the bank yet.`}>
           <label className="block text-sm font-medium text-ink">
-            In the bank (Rs)
+            Final balance, NCM and Fonepay included (Rs)
             <input type="number" inputMode="decimal" step="0.01" className="field-input mt-1 font-normal" value={form.bank} onChange={(e) => set('bank')(e.target.value)} required />
           </label>
-          <Field label="Still with NCM (Rs)" hint="Money collected for you but not paid over yet" value={form.courier} onChange={set('courier')} />
-          <Field label="Costs above not paid by then (Rs)" hint="Such as a salary paid in the first days of the next month" value={form.unpaid} onChange={set('unpaid')} />
+          <Field label="Of that, still with NCM and Fonepay (Rs)" hint="Part of the final balance above, not added to it" value={form.courier} onChange={set('courier')} />
+          <Field label="Costs above not paid by then (Rs)" hint="Such as a salary paid in the first days of the next month. Leave out ads being paid back: they come off by themselves" value={form.unpaid} onChange={set('unpaid')} />
           <p className="text-sm text-ink-soft">
             {form.bank !== '' && `Closing balance ${rupees(report.bank.closing || 0)}.`}
             {form.bank !== '' && report.bank.gap !== null && ` ${Math.abs(report.bank.gap) < 1 ? 'It agrees with sales and costs.' : `That is ${rupees(Math.abs(report.bank.gap))} ${report.bank.gap > 0 ? 'more' : 'less'} than sales and costs say.`}`}
@@ -183,7 +182,7 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, cate
           <label className="block text-sm font-medium text-ink">
             Notes and plans
             <textarea rows={6} className="field-input mt-1 font-normal" value={form.notes} onChange={(e) => set('notes')(e.target.value)} />
-            <span className="mt-1 block text-xs font-normal text-muted">What went well, what to change, and what to launch next.</span>
+            <span className="mt-1 block text-xs font-normal text-muted">What went well, what to change, and what to launch next. You can change them on the report later.</span>
           </label>
         </Part>
 

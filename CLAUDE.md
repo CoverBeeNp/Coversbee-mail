@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Coversbee Data: internal Next.js tool for CoversBee staff covering order status emails for Blanxer orders and the store's finances, without living inside Blanxer or a generic email client. See README.md for the full feature description, environment variables, Supabase project setup, and Zoho OAuth setup — read it before touching auth, email sending, or the Blanxer sync.
+Coversbee Data: internal Next.js tool for CoversBee staff covering Blanxer orders and their emails, customers, stock, ads, website visits and the store's finances. README.md is a short overview; docs/setup.md has the environment variables, scheduled jobs, Supabase project setup and Zoho OAuth setup, so read it before touching auth, email sending, or the Blanxer sync.
 
 ## Commands
 
@@ -61,6 +61,8 @@ npm run build                         # production build
 **Say the rule.** A page whose figures rest on a rule (days, weeks, thresholds) has `PageNotes` (`app/(staff)/PageNotes.tsx`) beside its title, an icon that opens them. Put the constant or the saved setting in the sentence, not a typed number.
 
 **Phones and places.** Blanxer's phone names are typed by hand, so read them with `phonesOf` (`lib/restock/phones.ts`); one case can fit several phones, so never add phones up. Delivery places go to districts through `districtOf` (`lib/geo/places.ts`); add new towns there. `lib/geo/nepalDistricts.ts` is generated from a map with Nepal's official boundary: don't swap in one without Limpiyadhura.
+
+**Website visits.** `lib/website/` reads the Google Analytics Data API with a read-only service account, live, kept for an hour and never stored. Views of a case and carts exist only from `SHOP_EVENTS_FROM`. The shop's cart ids are `product_variant`, the same ids as Blanxer's stock. The key and Property ID live only in Vercel.
 
 **Saved report data.** The Data, Ads & sales, Restock, Retain Customer and Today pages read report rows through `lib/reports/cachedReports.ts`, which keeps them between page loads. Any new code that changes orders, expenses, stock or ad figures must call `expireReports` (`lib/reports/cacheTags.ts`), or pages show old numbers for up to 15 minutes. Bump `VERSION` there when a saved list's columns or meaning change. Call these only after `requireUser()`, and never keep customer names, phones or emails in them. Statements and the CSV read the database directly.
 

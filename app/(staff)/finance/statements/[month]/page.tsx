@@ -3,8 +3,14 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getStatement } from '@/lib/statements/statements'
 import { getMonthReport } from '@/lib/closing/closeMonth'
+import { requireUser } from '@/lib/auth/requireUser'
+import { createServiceClient } from '@/lib/supabase/server'
+import { loadTiming } from '@/lib/statements/loadTiming'
+import { sumOwed } from '@/lib/statements/paidBy'
+import { previousMonthKey } from '@/lib/statements/monthKey'
 import { MonthReportView } from '../MonthReportView'
 import { DeleteStatementButton } from './DeleteStatementButton'
+import { NotesSection } from './NotesSection'
 import { PrintButton } from './PrintButton'
 import { formatCount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
@@ -27,14 +33,21 @@ export async function generateMetadata({ params }: { params: Promise<{ month: st
 }
 
 export default async function StatementDetailPage({ params }: { params: Promise<{ month: string }> }) {
+  await requireUser()
   const { month } = await params
-  const [statement, closed] = await Promise.all([getStatement(month), getMonthReport(month)])
+  const [statement, closed, timing] = await Promise.all([getStatement(month), getMonthReport(month), loadTiming(createServiceClient())])
   if (!statement) notFound()
+  const notes = statement.notes ?? closed?.report.notes ?? ''
+
+  // Less ads still to be paid back at the time, as on Statements.
+  const adsOwed = sumOwed(timing.adsOwedAt(month))
+  const opening = statement.openingBalance === null ? null : statement.openingBalance - sumOwed(timing.adsOwedAt(previousMonthKey(month)))
+  const closing = statement.closingBalance - adsOwed
 
   const revenueDelta = deltaLabel(statement.revenue, statement.prevMonthRevenue)
   const profitDelta = deltaLabel(statement.profit, statement.prevMonthProfit)
 
-  const change = statement.openingBalance === null ? null : statement.closingBalance - statement.openingBalance
+  const change = opening === null ? null : closing - opening
 
   const csv = toCsv(
     ['Section', 'Name', 'Value'],
@@ -43,8 +56,8 @@ export default async function StatementDetailPage({ params }: { params: Promise<
       ['Summary', 'Expenses', statement.expenses],
       ['Summary', 'Profit', statement.profit],
       ['Summary', 'Margin %', statement.marginPercent],
-      ['Summary', 'Opening balance', statement.openingBalance ?? ''],
-      ['Summary', 'Closing balance', statement.closingBalance],
+      ['Summary', 'Opening balance', opening ?? ''],
+      ['Summary', 'Closing balance', closing],
       ['Summary', 'Change in balance', change ?? ''],
       ...statement.categoryBreakdown.map((row) => ['Expense category', row.categoryName, row.total]),
       ...statement.topProducts.map((row) => ['Top product', row.name, row.revenue]),
@@ -68,7 +81,7 @@ export default async function StatementDetailPage({ params }: { params: Promise<
       </div>
 
       <ReportSheet kind={closed ? 'Monthly business financial report' : 'Monthly financial statement'} title={formatMonthLong(statement.month)} note={note}>
-        {closed ? <MonthReportView report={closed.report} /> : (
+        {closed ? <MonthReportView report={{ ...closed.report, notes: '' }} /> : (
           <div className="space-y-10">
             <Figures
               figures={[
@@ -82,8 +95,8 @@ export default async function StatementDetailPage({ params }: { params: Promise<
             <ReportSection title="Bank balance">
               <Figures
                 figures={[
-                  { label: 'Start of month', value: statement.openingBalance === null ? 'Not entered' : rupees(statement.openingBalance) },
-                  { label: 'End of month', value: rupees(statement.closingBalance) },
+                  { label: 'Start of month', value: opening === null ? 'Not entered' : rupees(opening) },
+                  { label: 'End of month', value: rupees(closing), note: adsOwed > 0 ? `After ${rupees(adsOwed)} of ads owed` : null },
                   { label: 'Change', value: change === null ? '—' : rupees(change) },
                 ]}
               />
@@ -113,6 +126,7 @@ export default async function StatementDetailPage({ params }: { params: Promise<
             </div>
           </div>
         )}
+        <NotesSection month={statement.month} notes={notes} />
       </ReportSheet>
     </div>
   )

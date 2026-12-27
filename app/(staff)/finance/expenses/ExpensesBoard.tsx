@@ -181,7 +181,7 @@ export function ExpensesBoard({ rows, thisMonth }: { rows: Spend[]; thisMonth: s
 }
 
 function EntryRow({ row }: { row: Spend }) {
-  const payBack = row.payBack && <span className={row.payBack === 'To pay back' ? 'badge-gold mt-1' : 'mt-0.5 block text-xs text-muted'}>{row.payBack}</span>
+  const payBack = row.payBack && <span className={row.payBack.startsWith('To pay back') ? 'badge-gold mt-1' : 'mt-0.5 block text-xs text-muted'}>{row.payBack}</span>
   const actions = (
     <span className="flex gap-4 whitespace-nowrap md:justify-end">
       <Link href={`/finance/expenses/${row.id}/edit`} className="text-link" aria-label={`Edit ${row.paidTo ?? 'expense'}, ${formatPeriod(row.date)}`}>Edit</Link>

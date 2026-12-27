@@ -6,6 +6,7 @@ import { expireReports } from '@/lib/reports/cacheTags'
 import { nepalToday } from '@/lib/nepalTime'
 import { buildStatement } from '@/lib/statements/buildStatement'
 import { lastDayOf, nextMonthKey } from '@/lib/statements/monthKey'
+import { sumOwed, type Owed } from '@/lib/statements/paidBy'
 import type { Json } from '@/lib/database.types'
 import { darazOrderNumber, loadClosingStart } from './loadFacts'
 import { answersProblem, buildMonthReport, newCosts, type MonthAnswers, type MonthReport, type NewCost } from './monthReport'
@@ -25,7 +26,13 @@ export async function getMonthReport(month: string): Promise<{ report: MonthRepo
     if (MISSING.includes(error.code)) return null
     throw new Error(`Failed to load the report: ${error.message}`)
   }
-  return data ? { report: data.figures as unknown as MonthReport, closedAt: data.closed_at } : null
+  if (!data) return null
+  const report = data.figures as unknown as MonthReport
+  // Reports saved before who is owed was kept hold only the total.
+  const owed = report.bank.owed as Owed[] | number
+  report.bank.adsOwed ??= []
+  if (typeof owed === 'number') report.bank.owed = owed > 0 ? [{ name: 'whoever paid', amount: owed }] : []
+  return { report, closedAt: data.closed_at }
 }
 
 export async function listClosedMonths(): Promise<string[]> {
@@ -67,6 +74,7 @@ export async function closeMonth(month: string, answers: MonthAnswers): Promise<
       paid_by: cost.paidBy,
       note: cost.kind === 'ads' ? `Ads for ${month} from Meta, at Rs ${answers.adsRate} a dollar` : cost.what,
       owed: cost.owed,
+      repay_to: cost.repayTo,
     })
   }
 
@@ -75,7 +83,9 @@ export async function closeMonth(month: string, answers: MonthAnswers): Promise<
   const createdAt = `${day}T06:15:00Z`
   const daraz = answers.daraz > 0 && !facts.darazEntered
 
-  const statement = await buildStatement(supabase, month, report.bank.closing, 0, {
+  // Saved without taking off ads still to be paid back: Statements does that, so
+  // paying them later, or marking them after the month is closed, stays right.
+  const statement = await buildStatement(supabase, month, report.bank.closing + sumOwed(report.bank.adsOwed), 0, {
     orders: daraz ? [{ status: 'Delivered', total: answers.daraz, delivery_charge: 0, created_at: createdAt, parsed_items: items }] : [],
     expenses: costs.map((c) => ({ amount: c.amount, expense_date: c.expense_date, category: { name: nameOf.get(c.category_id)! } })),
   })

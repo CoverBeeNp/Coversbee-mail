@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation'
 import { saveRepayment } from '@/lib/expenses/repayments'
 import { formatDate, formatRupees } from '@/lib/format'
 
-export type OwedExpense = { id: string; paidBy: string; paidTo: string | null; amount: number; date: string }
+export type OwedExpense = { id: string; repayTo: string; paidTo: string | null; amount: number; date: string }
 
-// What the business still has to pay back to whoever covered it.
+// What the business still has to pay back, and to whom.
 export function OwedBackCard({ items, totals, today }: { items: OwedExpense[]; totals: { name: string; amount: number }[]; today: string }) {
   return (
     <section className="table-shell">
@@ -48,7 +48,7 @@ function OwedRow({ item, today }: { item: OwedExpense; today: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
       <p className="text-ink">
-        <span className="font-semibold tabular-nums">{formatRupees(item.amount)}</span> to {item.paidBy}
+        <span className="font-semibold tabular-nums">{formatRupees(item.amount)}</span> to {item.repayTo}
         <span className="block text-xs text-muted">{what}</span>
       </p>
       {open ? (

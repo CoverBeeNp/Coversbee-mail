@@ -173,14 +173,14 @@ isOneToOne: false
                   ]
                 },"expense_repayments": {
                   Row: {
-                    "expense_id": string,"paid_on": string | null,"updated_at": string
+                    "expense_id": string,"paid_on": string | null,"repay_to": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "expense_id": string,"paid_on"?: string | null,"updated_at"?: string
+                    "expense_id": string,"paid_on"?: string | null,"repay_to"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "expense_id"?: string,"paid_on"?: string | null,"updated_at"?: string
+                    "expense_id"?: string,"paid_on"?: string | null,"repay_to"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -275,14 +275,14 @@ isOneToOne: true
                   ]
                 },"monthly_statements": {
                   Row: {
-                    "balance_as_of": string,"category_breakdown": NonNullable<Json>,"closing_balance": number,"expenses": number,"generated_at": string,"id": string,"margin_percent": number,"month": string,"opening_balance": number | null,"prev_month_profit": number | null,"prev_month_revenue": number | null,"profit": number,"return_amount": number,"revenue": number,"top_colors": NonNullable<Json>,"top_device_models": NonNullable<Json>,"top_products": NonNullable<Json>
+                    "balance_as_of": string,"category_breakdown": NonNullable<Json>,"closing_balance": number,"expenses": number,"generated_at": string,"id": string,"margin_percent": number,"month": string,"notes": string | null,"opening_balance": number | null,"prev_month_profit": number | null,"prev_month_revenue": number | null,"profit": number,"return_amount": number,"revenue": number,"top_colors": NonNullable<Json>,"top_device_models": NonNullable<Json>,"top_products": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "balance_as_of": string,"category_breakdown"?: NonNullable<Json>,"closing_balance": number,"expenses": number,"generated_at"?: string,"id"?: string,"margin_percent": number,"month": string,"opening_balance"?: number | null,"prev_month_profit"?: number | null,"prev_month_revenue"?: number | null,"profit": number,"return_amount"?: number,"revenue": number,"top_colors"?: NonNullable<Json>,"top_device_models"?: NonNullable<Json>,"top_products"?: NonNullable<Json>
+                    "balance_as_of": string,"category_breakdown"?: NonNullable<Json>,"closing_balance": number,"expenses": number,"generated_at"?: string,"id"?: string,"margin_percent": number,"month": string,"notes"?: string | null,"opening_balance"?: number | null,"prev_month_profit"?: number | null,"prev_month_revenue"?: number | null,"profit": number,"return_amount"?: number,"revenue": number,"top_colors"?: NonNullable<Json>,"top_device_models"?: NonNullable<Json>,"top_products"?: NonNullable<Json>
                   }
                   Update: {
-                    "balance_as_of"?: string,"category_breakdown"?: NonNullable<Json>,"closing_balance"?: number,"expenses"?: number,"generated_at"?: string,"id"?: string,"margin_percent"?: number,"month"?: string,"opening_balance"?: number | null,"prev_month_profit"?: number | null,"prev_month_revenue"?: number | null,"profit"?: number,"return_amount"?: number,"revenue"?: number,"top_colors"?: NonNullable<Json>,"top_device_models"?: NonNullable<Json>,"top_products"?: NonNullable<Json>
+                    "balance_as_of"?: string,"category_breakdown"?: NonNullable<Json>,"closing_balance"?: number,"expenses"?: number,"generated_at"?: string,"id"?: string,"margin_percent"?: number,"month"?: string,"notes"?: string | null,"opening_balance"?: number | null,"prev_month_profit"?: number | null,"prev_month_revenue"?: number | null,"profit"?: number,"return_amount"?: number,"revenue"?: number,"top_colors"?: NonNullable<Json>,"top_device_models"?: NonNullable<Json>,"top_products"?: NonNullable<Json>
                   }
                   Relationships: [
                     

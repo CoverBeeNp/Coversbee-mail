@@ -100,6 +100,7 @@ function LedgerRow({ row, widest, closed, closeNext, onEdit }: { row: LedgerMont
             ? <Link className="text-link" href={`/finance/statements/${row.month}/close`} aria-label={`Close ${name}`}>Close month</Link>
             : <button type="button" className="text-link" onClick={onEdit} aria-label={`Add the balance for ${name}`}>Add balance</button>
           : <span className="font-semibold text-ink">{money(row.endBalance)}</span>}
+        {row.endBalance !== null && row.adsOwed > 0 && <span className="block whitespace-normal text-xs text-muted">after {money(row.adsOwed)} of ads owed</span>}
       </td>
       <td className="num whitespace-nowrap text-ink-soft max-md:hidden">{money(row.change)}</td>
       <td className="num whitespace-nowrap text-ink-soft max-md:hidden">
@@ -133,7 +134,7 @@ function GapBar({ difference, widest }: { difference: number; widest: number }) 
 function BalanceForm({ row, onDone }: { row: LedgerMonth; onDone: () => void }) {
   const router = useRouter()
   const isNew = row.endBalance === null
-  const [balance, setBalance] = useState(isNew ? '' : String(row.endBalance))
+  const [balance, setBalance] = useState(isNew ? '' : String(row.savedBalance))
   const [returns, setReturns] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -159,7 +160,7 @@ function BalanceForm({ row, onDone }: { row: LedgerMonth; onDone: () => void }) 
       <p className="font-semibold text-ink">{formatMonthLong(row.month)}</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="field-label mb-0 w-full sm:w-64">
-          Bank balance at month end (Rs)
+          Balance at month end, NCM and Fonepay included (Rs)
           <input type="number" step="0.01" className="field-input mt-1" value={balance} onChange={(e) => setBalance(e.target.value)} required autoFocus />
         </label>
         {isNew && (
@@ -171,6 +172,7 @@ function BalanceForm({ row, onDone }: { row: LedgerMonth; onDone: () => void }) 
         <button type="submit" className="btn-primary" disabled={pending}>{pending ? 'Saving…' : 'Save'}</button>
         <button type="button" className="btn-outline" onClick={onDone} disabled={pending}>Cancel</button>
       </div>
+      {row.adsOwed > 0 && <p className="text-sm text-muted">Type it before taking off ads. {money(row.adsOwed)} of ads still to pay back is taken off for you.</p>}
       {error && <p className="alert-error" role="alert">{error}</p>}
     </form>
   )
