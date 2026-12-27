@@ -255,14 +255,14 @@ isOneToOne: false
                   ]
                 },"month_reports": {
                   Row: {
-                    "closed_at": string,"figures": Json,"month": string
+                    "closed_at": string,"figures": NonNullable<Json>,"month": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "closed_at"?: string,"figures": Json,"month": string
+                    "closed_at"?: string,"figures": NonNullable<Json>,"month": string
                   }
                   Update: {
-                    "closed_at"?: string,"figures"?: Json,"month"?: string
+                    "closed_at"?: string,"figures"?: NonNullable<Json>,"month"?: string
                   }
                   Relationships: [
                     {
@@ -311,6 +311,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "orders"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "order_offers_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "stg_order_items"
+      referencedColumns: ["order_id"]
+    },{
+      foreignKeyName: "order_offers_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "stg_orders"
+      referencedColumns: ["order_id"]
     }
                   ]
                 },"orders": {
