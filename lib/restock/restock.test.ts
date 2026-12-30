@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adConversationsByDesign, byUrgency, designSummaries, restockCsv, splitOption, toRestockRow, type RestockRow } from './restock'
+import { adConversationsByDesign, byUrgency, designSummaries, profitLost, restockCsv, splitOption, toRestockRow, type RestockRow } from './restock'
 
 function row(values: Partial<RestockRow>): RestockRow {
   return toRestockRow({
@@ -57,6 +57,20 @@ describe('byUrgency', () => {
   })
 })
 
+describe('profitLost', () => {
+  it('is the week\'s profit of a sold-out style, and unknown without a price or cost', () => {
+    const out = { status: 'out' as const, weekly_rate: 0.5, price: 900 }
+    expect(profitLost(row(out))).toBe(350)
+    expect(profitLost(row({ ...out, price: 100 }))).toBe(0)
+    for (const over of [{ status: 'reorder' as const }, { price: null }, { cost_per_item: null }, { cost_per_item: 0 }]) expect(profitLost(row({ ...out, ...over }))).toBeNull()
+  })
+
+  it('puts the sold-out style losing the most first, before a faster one that earns less', () => {
+    const rows = [row({ variant_id: 'fast', status: 'out', weekly_rate: 2, price: 250 }), row({ variant_id: 'unknown', status: 'out', weekly_rate: 9 }), row({ variant_id: 'rich', status: 'out', weekly_rate: 0.5, price: 1200 })]
+    expect(rows.sort(byUrgency).map((r) => r.variant_id)).toEqual(['rich', 'fast', 'unknown'])
+  })
+})
+
 describe('designSummaries', () => {
   it('adds up variants per design, with the order cost and boosts', () => {
     const [shield, desert] = designSummaries(
@@ -87,13 +101,13 @@ describe('restockCsv', () => {
   it('lists only what to order, most urgent first', () => {
     const csv = restockCsv([
       row({ variant_id: 'a', option_name: 'Black/iPhone 15', stock: 1, units_30: 4, weekly_rate: 1, weeks_left: 1, order_qty: 6, order_cost: 1200, status: 'reorder' }),
-      row({ variant_id: 'b', option_name: 'Sky Blue/iPhone 13', stock: 0, weekly_rate: 0.5, weeks_left: 0, order_qty: 4, order_cost: 800, status: 'out' }),
+      row({ variant_id: 'b', option_name: 'Sky Blue/iPhone 13', price: 800, stock: 0, weekly_rate: 0.5, weeks_left: 0, order_qty: 4, order_cost: 800, status: 'out' }),
       row({ variant_id: 'c', stock: 30, status: 'ok' }),
     ])
     expect(csv.split('\r\n')).toEqual([
-      'Design,Colour,Phone model,Order,In stock,Sold in 30 days,Per week,Weeks left,Cost per item,Order cost,Status',
-      'Shield Case,Sky Blue,iPhone 13,4,0,0,0.5,0,200,800,Out of stock',
-      'Shield Case,Black,iPhone 15,6,1,4,1,1,200,1200,Reorder',
+      'Design,Colour,Phone model,Order,In stock,Sold in 30 days,Per week,Weeks left,Cost per item,Order cost,Status,Profit lost a week',
+      'Shield Case,Sky Blue,iPhone 13,4,0,0,0.5,0,200,800,Out of stock,300',
+      'Shield Case,Black,iPhone 15,6,1,4,1,1,200,1200,Reorder,',
     ])
   })
 })
