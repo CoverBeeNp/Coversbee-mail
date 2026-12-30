@@ -292,6 +292,7 @@ function Notes() {
         'Higher and lower spend weeks are split at the middle week, counting only full weeks with ads.',
         `Who to target is suggested only from ${MIN_CONVERSATIONS} conversations, and when one side costs at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less.`,
         `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
+        'Each running boost opens to its days, with the ad cost of a conversation and of an order. Those orders are the ones Meta counts, so one day can show none and still have sold.',
         `Time to stop shows when a running boost's conversations cost at least ${TOO_DEAR} times the last ${AVERAGE_DAYS} days' average, after ${JUDGE_AFTER_DAYS} counted days and enough spend to tell. The newest day is left out because Meta is still counting it. In this store's past boosts, one that starts dear stays dear.`,
         `What to boost next always counts back from today, not the dates picked. A design is ready with at least ${MIN_SOLD} sold in ${SALES_DAYS} days, at least ${MIN_STOCK} in stock, and no boost in the last ${REST_DAYS} days. Designs come in order of profit on each one.`,
         `Profit on each one is what the last ${SALES_DAYS} days' sales brought in less the cost in Blanxer, before ads, packaging and delivery. A design is left out as costly when its conversations cost over ${COSTLY} times the average, from ${MIN_CONVERSATIONS} conversations.`,

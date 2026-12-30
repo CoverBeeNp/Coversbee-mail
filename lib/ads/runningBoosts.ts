@@ -14,6 +14,9 @@ export const ENOUGH_FOR = 10
 // Meta's figures can be a day behind, and older ones don't show what runs now.
 const STALE_DAYS = 2
 
+// Orders are Meta's own count, as everywhere on this page.
+export type BoostDay = { day: string; spend: number; conversations: number; orders: number; counting: boolean }
+
 export type RunningBoost = {
   adId: string
   name: string
@@ -21,6 +24,9 @@ export type RunningBoost = {
   spend: number
   conversations: number
   costPerConversation: number | null
+  orders: number
+  // Oldest first, only days with spend. The newest one is still being counted.
+  days: BoostDay[]
   sign: 'stop' | 'keep' | 'early'
 }
 
@@ -52,6 +58,11 @@ export function runningBoosts(ads: AdResultRow[], today: string): { boosts: Runn
       spend: boost.spend,
       conversations: boost.conversations,
       costPerConversation: boost.costPerConversation,
+      orders: boost.metaOrders,
+      days: rows
+        .filter((row) => row.ad_id === boost.adId)
+        .map((row) => ({ day: row.day, spend: num(row.spend), conversations: num(row.conversations), orders: num(row.meta_orders), counting: row.day === newest }))
+        .sort((a, b) => a.day.localeCompare(b.day)),
       sign: early ? 'early' : spend >= conversations * average * TOO_DEAR ? 'stop' : 'keep',
     }
   })

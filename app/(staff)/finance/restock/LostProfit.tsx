@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { designName, phonesOf } from '@/lib/restock/phones'
 import { profitLost, splitOption, type RestockRow } from '@/lib/restock/restock'
 import { formatCount, formatRupees } from '@/lib/format'
-import { ChartCard } from '../../charts/parts'
 
 const SHOWN_AT_FIRST = 10
 
@@ -20,17 +19,27 @@ export function LostProfit({ rows }: { rows: RestockRow[] }) {
   const known = rows.filter((row) => profitLost(row) !== null)
   const lost = (list: RestockRow[]) => list.reduce((sum, row) => sum + (profitLost(row) ?? 0), 0)
   const top = known.slice(0, SHOWN_AT_FIRST)
-  const shown = showAll ? rows : top
+  // With no price or cost on any, there is nothing to rank by.
+  const shown = showAll || top.length === 0 ? rows : top
   const total = lost(known)
   return (
-    <ChartCard
-      title="Reorder these first"
-      takeaway={total > 0 && (known.length > top.length
-        ? `These ${top.length} of ${formatCount(rows.length)} sold-out styles make up ${Math.round((lost(top) / total) * 100)}% of the profit lost while they are out of stock.`
-        : 'Sold-out styles by the profit lost each week they are out of stock.')}
-      empty={known.length === 0 && 'No sold-out style has both a price and a cost in Blanxer.'}
-    >
-      <div className="table-shell">
+    <details className="card group">
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <span className="flex items-start justify-between gap-4">
+          <span className="min-w-0">
+            <h2 className="font-semibold text-ink">Reorder these first</h2>
+            <span className="mt-1 block max-w-prose text-sm text-muted">
+              {known.length === 0
+                ? 'No sold-out style has both a price and a cost in Blanxer.'
+                : known.length > top.length && total > 0
+                  ? `${top.length} of ${formatCount(rows.length)} sold-out styles make up ${Math.round((lost(top) / total) * 100)}% of the profit lost while they are out of stock.`
+                  : 'Sold-out styles by the profit lost each week they are out of stock.'}
+            </span>
+          </span>
+          <span className="text-link shrink-0 text-sm"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
+        </span>
+      </summary>
+      <div className="table-shell mt-4">
         <table>
           <thead>
             <tr>
@@ -57,11 +66,11 @@ export function LostProfit({ rows }: { rows: RestockRow[] }) {
           </tbody>
         </table>
       </div>
-      {rows.length > top.length && (
+      {top.length > 0 && rows.length > top.length && (
         <button type="button" className="text-link mt-3 self-start text-sm" onClick={() => setShowAll((on) => !on)}>
           {showAll ? `Show the top ${top.length}` : `Show all ${formatCount(rows.length)} sold-out styles`}
         </button>
       )}
-    </ChartCard>
+    </details>
   )
 }
