@@ -16,6 +16,7 @@ import {
 } from '@/lib/ads/adInsights'
 import { AGE_SHARE, CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
 import { COSTLY, MIN_SOLD, MIN_STOCK, REST_DAYS, SALES_DAYS, type BoostIdea } from '@/lib/ads/boostNext'
+import { AVERAGE_DAYS, JUDGE_AFTER_DAYS, TOO_DEAR, type runningBoosts } from '@/lib/ads/runningBoosts'
 import { unitsByDesign, type DesignLine } from '@/lib/ads/designSales'
 import { CHART } from '@/lib/chartTheme'
 import { REFRESH_DAYS } from '@/lib/meta/syncAds'
@@ -28,6 +29,7 @@ import { StatTile } from '../../StatTile'
 import { DateRangeFilter } from '../DateRangeFilter'
 import { AdCostChart, AdTrendCharts } from './AdTrendCharts'
 import { BoostNext } from './BoostNext'
+import { RunningBoosts } from './RunningBoosts'
 import { SpendScatter, type ScatterPoint } from './SpendScatter'
 import { BoostTable } from './BoostTable'
 import { AudienceSection, type UnmatchedBoost } from './AudienceSection'
@@ -50,6 +52,7 @@ export function AdsReport({
   audience = null,
   lines = null,
   ideas = null,
+  running = null,
   from,
   to,
 }: {
@@ -61,6 +64,7 @@ export function AdsReport({
   lines?: DesignLine[] | null
   // What to boost next. Null if its orders, stock or captions couldn't be read.
   ideas?: BoostIdea[] | null
+  running?: ReturnType<typeof runningBoosts> | null
   from?: string
   to?: string
 }) {
@@ -82,6 +86,7 @@ export function AdsReport({
     .filter((week) => week.dayCount === 7)
     .map((week) => ({ start: week.start, adSpend: week.adSpend, revenue: week.revenue, orders: week.orders }))
   const hasFilter = Boolean(from || to)
+  const designNames = audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null
   const designByAd = new Map((audience?.adDesigns ?? []).map((ad) => [ad.ad_id, ad]))
   const byDesign = audience ? audienceByDesign(audience.audienceRows, from, to) : null
   const units = lines && unitsByDesign(lines, from, to)
@@ -125,10 +130,11 @@ export function AdsReport({
             {trend.length > 0 && <AdCostChart data={months.length >= 3 ? months : trend} unit={months.length >= 3 ? 'month' : unit} />}
             <SpendWeeks comparison={comparison} scatter={scatter} />
           </div>
+          {running && running.boosts.length > 0 && <RunningBoosts {...running} designs={designNames} />}
           {ideas && ideas.length > 0 && <BoostNext ideas={ideas} />}
           <BoostTable
             boosts={boosts}
-            designs={audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null}
+            designs={designNames}
           />
           <MonthTable months={months} />
         </>
@@ -286,6 +292,7 @@ function Notes() {
         'Higher and lower spend weeks are split at the middle week, counting only full weeks with ads.',
         `Who to target is suggested only from ${MIN_CONVERSATIONS} conversations, and when one side costs at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less.`,
         `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
+        `Time to stop shows when a running boost's conversations cost at least ${TOO_DEAR} times the last ${AVERAGE_DAYS} days' average, after ${JUDGE_AFTER_DAYS} counted days and enough spend to tell. The newest day is left out because Meta is still counting it. In this store's past boosts, one that starts dear stays dear.`,
         `What to boost next always counts back from today, not the dates picked. A design is ready with at least ${MIN_SOLD} sold in ${SALES_DAYS} days, at least ${MIN_STOCK} in stock, and no boost in the last ${REST_DAYS} days. Designs come in order of profit on each one.`,
         `Profit on each one is what the last ${SALES_DAYS} days' sales brought in less the cost in Blanxer, before ads, packaging and delivery. A design is left out as costly when its conversations cost over ${COSTLY} times the average, from ${MIN_CONVERSATIONS} conversations.`,
         `Whom to target comes from everyone who messaged after past boosts of that design, whatever the dates. It names women or men when their conversations cost at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less, and the ages that brought at least ${Math.round(AGE_SHARE * 100)}% of the conversations. A design with fewer than ${MIN_CONVERSATIONS} conversations goes by all boosts together. These are people who messaged, not buyers.`,

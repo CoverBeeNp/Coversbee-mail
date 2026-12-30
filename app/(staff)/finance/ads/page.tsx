@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/auth/requireUser'
 import { boostIdeas } from '@/lib/ads/boostNext'
+import { runningBoosts } from '@/lib/ads/runningBoosts'
 import { nepalToday } from '@/lib/nepalTime'
 import { getAdDesigns, getAdResults, getAudience, getDailyMetrics, getLineFacts, getRestockRows } from '@/lib/reports/cachedReports'
 import { AdsReport } from './AdsReport'
@@ -42,6 +43,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   const [metricRows, adRows] = loaded
 
   const [audience, lines, stock] = await Promise.all([audienceLoad, linesLoad, stockLoad])
-  const ideas = audience && lines && stock ? boostIdeas({ lines, stock, ads: adRows, adDesigns: audience.adDesigns, audience: audience.audienceRows, today: nepalToday(new Date()) }) : null
-  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} ideas={ideas} from={from} to={to} />
+  const today = nepalToday(new Date())
+  const ideas = audience && lines && stock ? boostIdeas({ lines, stock, ads: adRows, adDesigns: audience.adDesigns, audience: audience.audienceRows, today }) : null
+  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} ideas={ideas} running={runningBoosts(adRows, today)} from={from} to={to} />
 }

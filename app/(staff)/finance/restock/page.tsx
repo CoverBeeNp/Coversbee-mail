@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { loadRestockInfo } from '@/lib/restock/loadRestock'
-import { adConversationsByDesign, designSummaries, restockCsv } from '@/lib/restock/restock'
+import { adConversationsByDesign, byUrgency, designSummaries, profitLost, restockCsv } from '@/lib/restock/restock'
 import { getAdDesigns, getAdResults, getRestockRows } from '@/lib/reports/cachedReports'
 import { addDays } from '@/lib/meta/syncAds'
 import { formatAmount, formatCount } from '@/lib/format'
@@ -10,6 +10,7 @@ import { PageNotes } from '../../PageNotes'
 import { StatTile } from '../../StatTile'
 import { ExportCsvButton } from '../ExportCsvButton'
 import { DesignTable } from './DesignTable'
+import { LostProfit } from './LostProfit'
 import { RestockBoard } from './RestockBoard'
 
 export const metadata: Metadata = { title: 'Restock' }
@@ -60,7 +61,8 @@ export default async function RestockPage() {
   const units = toOrder.reduce((sum, row) => sum + row.order_qty, 0)
   const cost = toOrder.reduce((sum, row) => sum + (row.order_cost ?? 0), 0)
   const withoutCost = toOrder.filter((row) => row.order_cost === null).length
-  const outSelling = rows.filter((row) => row.status === 'out').length
+  const soldOut = rows.filter((row) => row.status === 'out').sort(byUrgency)
+  const lost = Math.round(soldOut.reduce((sum, row) => sum + (profitLost(row) ?? 0), 0))
 
   return (
     <div className="page space-y-6">
@@ -73,6 +75,7 @@ export default async function RestockPage() {
                 `Order amounts cover ${weeks(settings.lead_weeks)} for the order to arrive, ${weeks(settings.cover_weeks)} of sales after that and ${weeks(settings.safety_weeks)} spare, less the stock on hand, rounded up.`,
                 `A style is due when its stock would run out within ${weeks(settings.lead_weeks + settings.safety_weeks)}: the time to arrive plus the spare.`,
                 "Sales speed is half the last 30 days' pace and half the last 90 days' (a shorter window for products listed recently), counting delivered and open orders, less returns.",
+                "Profit lost a week is a sold-out style's sales speed times its price less its cost in Blanxer. It's a rough guide: some buyers take another colour instead, and a style that ran out a while ago looks slower than it was. Sold-out styles are listed by it, here and in the exported order.",
                 'A case that fits several phones is listed under each of them, so the phones add up to more than the totals at the top.',
                 "Sales are matched to stock by Blanxer variant, so orders entered outside Blanxer don't count.",
               ]}
@@ -98,7 +101,7 @@ export default async function RestockPage() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label="Styles to order" value={formatCount(toOrder.length)} note={`${formatCount(rows.length)} listed in Blanxer`} />
             <StatTile label="Units to order" value={formatCount(units)} />
-            <StatTile label="Out of stock and selling" value={formatCount(outSelling)} note="Sold in the last 90 days, none left" />
+            <StatTile label="Out of stock and selling" value={formatCount(soldOut.length)} note={lost > 0 ? `About Rs ${formatAmount(lost)} of profit lost a week` : 'Sold in the last 90 days, none left'} />
             <StatTile
               label="Order cost"
               value={`Rs ${formatAmount(cost)}`}
@@ -106,6 +109,7 @@ export default async function RestockPage() {
             />
           </div>
 
+          {soldOut.length > 0 && <LostProfit rows={soldOut} />}
           <RestockBoard rows={rows} />
           <DesignTable designs={designs} />
         </>

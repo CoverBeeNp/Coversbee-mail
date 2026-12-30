@@ -82,11 +82,19 @@ export function splitOption(option: string | null): { colour: string | null; mod
   return { colour: parts[0], model: parts.slice(1).join('/') }
 }
 
-// Most urgent first: out of stock, then reorder (fewest weeks left), then the
-// rest; faster sellers first within each.
+// Profit a sold-out style would make in a week at its recent pace. Null when it
+// isn't sold out, or has no price or cost in Blanxer.
+export function profitLost(row: RestockRow): number | null {
+  if (row.status !== 'out' || !row.price || !row.cost_per_item) return null
+  return Math.max(0, row.weekly_rate * (row.price - row.cost_per_item))
+}
+
+// Most urgent first: out of stock (most profit lost), then reorder (fewest
+// weeks left), then the rest; faster sellers first within each.
 export function byUrgency(a: RestockRow, b: RestockRow): number {
   return (
     STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+    (profitLost(b) ?? -1) - (profitLost(a) ?? -1) ||
     (a.status === 'reorder' ? (a.weeks_left ?? 0) - (b.weeks_left ?? 0) : 0) ||
     b.weekly_rate - a.weekly_rate ||
     (a.product_name ?? '').localeCompare(b.product_name ?? '') ||
@@ -169,8 +177,9 @@ export function designSummaries(rows: RestockRow[], adConversationsByDesign: Map
 export function restockCsv(rows: RestockRow[]): string {
   const toOrder = rows.filter((row) => row.order_qty > 0).sort(byUrgency)
   return toCsv(
-    ['Design', 'Colour', 'Phone model', 'Order', 'In stock', 'Sold in 30 days', 'Per week', 'Weeks left', 'Cost per item', 'Order cost', 'Status'],
+    ['Design', 'Colour', 'Phone model', 'Order', 'In stock', 'Sold in 30 days', 'Per week', 'Weeks left', 'Cost per item', 'Order cost', 'Status', 'Profit lost a week'],
     toOrder.map((row) => {
+      const lost = profitLost(row)
       const { colour, model } = splitOption(row.option_name)
       return [
         row.product_name ?? '',
@@ -184,6 +193,7 @@ export function restockCsv(rows: RestockRow[]): string {
         row.cost_per_item ?? '',
         row.order_cost ?? '',
         STATUS_LABEL[row.status],
+        lost === null ? '' : Math.round(lost),
       ]
     })
   )
