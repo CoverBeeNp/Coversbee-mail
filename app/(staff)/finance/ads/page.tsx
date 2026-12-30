@@ -42,6 +42,6 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   const [metricRows, adRows] = loaded
 
   const [audience, lines, stock] = await Promise.all([audienceLoad, linesLoad, stockLoad])
-  const ideas = audience && lines && stock ? boostIdeas({ lines, stock, ads: adRows, adDesigns: audience.adDesigns, today: nepalToday(new Date()) }) : null
+  const ideas = audience && lines && stock ? boostIdeas({ lines, stock, ads: adRows, adDesigns: audience.adDesigns, audience: audience.audienceRows, today: nepalToday(new Date()) }) : null
   return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} ideas={ideas} from={from} to={to} />
 }

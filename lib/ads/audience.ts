@@ -155,6 +155,43 @@ function leanOf(conversations: number, genders: GenderFigures[], ages: AgeFigure
   return { kind: 'gender', gender: cheaper.gender, topAge: top?.age ?? null, cheaperBy }
 }
 
+// The ages to boost to are the fewest neighbouring bands holding this share of
+// the conversations.
+export const AGE_SHARE = 0.75
+
+// Null gender means both. Ages are null when no conversation has a known age.
+export type Target = { gender: Gender | null; ages: string | null; cheaperBy: number | null }
+
+// Whom to boost to, from who responded before. Null with too few conversations.
+export function targetOf(design: DesignAudience): Target | null {
+  const { lean } = design
+  if (lean.kind === 'too_few') return null
+  const gender = lean.kind === 'gender' ? lean.gender : null
+  return { gender, ages: ageSpan(design.ages, gender), cheaperBy: lean.kind === 'gender' ? lean.cheaperBy : null }
+}
+
+function ageSpan(ages: AgeFigures[], gender: Gender | null): string | null {
+  // Every adult band, so that bands on either side of an empty one aren't neighbours.
+  const bands = AGE_ORDER.slice(1).map((age) => {
+    const found = ages.find((a) => a.age === age)
+    return { age, count: !found ? 0 : gender ? found[gender] : found.female + found.male }
+  })
+  const total = bands.reduce((sum, band) => sum + band.count, 0)
+  if (total === 0) return null
+  for (let size = 1; size <= bands.length; size++) {
+    let best = { start: 0, count: -1 }
+    for (let start = 0; start + size <= bands.length; start++) {
+      const count = bands.slice(start, start + size).reduce((sum, band) => sum + band.count, 0)
+      if (count > best.count) best = { start, count }
+    }
+    if (best.count < total * AGE_SHARE) continue
+    const from = bands[best.start].age.match(/^\d+/)![0]
+    const to = bands[best.start + size - 1].age
+    return to === '65+' ? `${from}+` : `${from}–${to.split('-')[1]}`
+  }
+  return null
+}
+
 // One summary per design in the date range, most spend first, with boosts
 // that name no design last. `all` adds every design up.
 export function audienceByDesign(rows: AudienceRow[], from?: string, to?: string): { designs: DesignAudience[]; all: DesignAudience } {

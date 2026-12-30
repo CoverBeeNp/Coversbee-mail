@@ -2,7 +2,7 @@ import type { LineFact } from '@/lib/reports/cachedReports'
 import { designName, phonesOf } from '@/lib/restock/phones'
 import { splitOption, type RestockRow } from '@/lib/restock/restock'
 import { ratio, type AdResultRow } from './adInsights'
-import { MIN_CONVERSATIONS } from './audience'
+import { audienceByDesign, MIN_CONVERSATIONS, targetOf, type AudienceRow, type Target } from './audience'
 import type { AdDesign } from './loadAds'
 import { designKey } from './matchProduct'
 
@@ -34,6 +34,9 @@ export type BoostIdea = {
   // Over every boost whose caption names the design.
   costPerConversation: number | null
   lastBoosted: string | null
+  // Whom to boost to. From every boost together when this design's own have too
+  // few conversations, and null when even those do.
+  target: (Target & { from: 'design' | 'all' }) | null
   whyNot: WhyNot | null
 }
 
@@ -45,7 +48,7 @@ function daysBefore(day: string, count: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - count * 86_400_000).toISOString().slice(0, 10)
 }
 
-export function boostIdeas(input: { lines: LineFact[]; stock: RestockRow[]; ads: AdResultRow[]; adDesigns: AdDesign[]; today: string }): BoostIdea[] {
+export function boostIdeas(input: { lines: LineFact[]; stock: RestockRow[]; ads: AdResultRow[]; adDesigns: AdDesign[]; audience: AudienceRow[]; today: string }): BoostIdea[] {
   // Only designs made for a phone and still in Blanxer: straps, chargers and
   // discontinued cases have nothing to boost.
   const designs = new Map<string, Sums>()
@@ -87,7 +90,12 @@ export function boostIdeas(input: { lines: LineFact[]; stock: RestockRow[]; ads:
   const average = ratio(spend, conversations)
   const restedSince = daysBefore(input.today, REST_DAYS)
 
-  const ideas = [...designs.values()].map((sum): BoostIdea => {
+  const audience = audienceByDesign(input.audience.map((row) => ({ ...row, product_name: designKey(row.product_name ?? '') })))
+  const ownTarget = new Map(audience.designs.map((design) => [design.product, targetOf(design)]))
+  const allTarget = targetOf(audience.all)
+
+  const ideas = [...designs].map(([key, sum]): BoostIdea => {
+    const own = ownTarget.get(key)
     const profitEach = ratio(sum.profit, sum.costed)
     const costPerConversation = ratio(sum.spend, sum.conversations)
     const costly = average !== null && costPerConversation !== null && sum.conversations >= MIN_CONVERSATIONS && costPerConversation > average * COSTLY
@@ -99,6 +107,7 @@ export function boostIdeas(input: { lines: LineFact[]; stock: RestockRow[]; ads:
       phones: [...sum.phones].filter(([, units]) => units > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, PHONES_SHOWN).map(([phone]) => phone),
       costPerConversation,
       lastBoosted: sum.lastBoosted,
+      target: own ? { ...own, from: 'design' } : allTarget && { ...allTarget, from: 'all' },
       whyNot:
         sum.sold < MIN_SOLD ? 'few_sales'
         : sum.stock < MIN_STOCK ? 'low_stock'

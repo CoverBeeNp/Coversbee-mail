@@ -14,7 +14,7 @@ import {
   type SpendComparison,
   type AdResultRow,
 } from '@/lib/ads/adInsights'
-import { CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
+import { AGE_SHARE, CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
 import { COSTLY, MIN_SOLD, MIN_STOCK, REST_DAYS, SALES_DAYS, type BoostIdea } from '@/lib/ads/boostNext'
 import { unitsByDesign, type DesignLine } from '@/lib/ads/designSales'
 import { CHART } from '@/lib/chartTheme'
@@ -108,9 +108,6 @@ export function AdsReport({
         </p>
       </div>
 
-      {/* Above the dates, because it counts back from today whatever they are. */}
-      {ideas && ideas.length > 0 && <BoostNext ideas={ideas} />}
-
       <DateRangeFilter from={from} to={to} basePath="/finance/ads" />
 
       {totals.adSpend === 0 && totals.orders === 0 ? (
@@ -128,6 +125,7 @@ export function AdsReport({
             {trend.length > 0 && <AdCostChart data={months.length >= 3 ? months : trend} unit={months.length >= 3 ? 'month' : unit} />}
             <SpendWeeks comparison={comparison} scatter={scatter} />
           </div>
+          {ideas && ideas.length > 0 && <BoostNext ideas={ideas} />}
           <BoostTable
             boosts={boosts}
             designs={audience ? Object.fromEntries(audience.adDesigns.map((ad) => [ad.ad_id, ad.product_name])) : null}
@@ -290,6 +288,7 @@ function Notes() {
         `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
         `What to boost next always counts back from today, not the dates picked. A design is ready with at least ${MIN_SOLD} sold in ${SALES_DAYS} days, at least ${MIN_STOCK} in stock, and no boost in the last ${REST_DAYS} days. Designs come in order of profit on each one.`,
         `Profit on each one is what the last ${SALES_DAYS} days' sales brought in less the cost in Blanxer, before ads, packaging and delivery. A design is left out as costly when its conversations cost over ${COSTLY} times the average, from ${MIN_CONVERSATIONS} conversations.`,
+        `Whom to target comes from everyone who messaged after past boosts of that design, whatever the dates. It names women or men when their conversations cost at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less, and the ages that brought at least ${Math.round(AGE_SHARE * 100)}% of the conversations. A design with fewer than ${MIN_CONVERSATIONS} conversations goes by all boosts together. These are people who messaged, not buyers.`,
         'Last boosted knows only boosts whose caption names the design. One boosted under a caption without its name looks as if it never was.',
         "Website and staff orders come from Blanxer's channel. Orders entered outside Blanxer are in neither.",
       ]}
