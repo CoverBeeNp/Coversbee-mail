@@ -15,6 +15,7 @@ import {
   type AdResultRow,
 } from '@/lib/ads/adInsights'
 import { CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
+import { COSTLY, MIN_SOLD, MIN_STOCK, REST_DAYS, SALES_DAYS, type BoostIdea } from '@/lib/ads/boostNext'
 import { unitsByDesign, type DesignLine } from '@/lib/ads/designSales'
 import { CHART } from '@/lib/chartTheme'
 import { REFRESH_DAYS } from '@/lib/meta/syncAds'
@@ -26,6 +27,7 @@ import { PageNotes } from '../../PageNotes'
 import { StatTile } from '../../StatTile'
 import { DateRangeFilter } from '../DateRangeFilter'
 import { AdCostChart, AdTrendCharts } from './AdTrendCharts'
+import { BoostNext } from './BoostNext'
 import { SpendScatter, type ScatterPoint } from './SpendScatter'
 import { BoostTable } from './BoostTable'
 import { AudienceSection, type UnmatchedBoost } from './AudienceSection'
@@ -47,6 +49,7 @@ export function AdsReport({
   adRows,
   audience = null,
   lines = null,
+  ideas = null,
   from,
   to,
 }: {
@@ -56,6 +59,8 @@ export function AdsReport({
   audience?: { audienceRows: AudienceRow[]; adDesigns: AdDesign[] } | null
   // Order lines, for units sold per design. Null if they couldn't be read.
   lines?: DesignLine[] | null
+  // What to boost next. Null if its orders, stock or captions couldn't be read.
+  ideas?: BoostIdea[] | null
   from?: string
   to?: string
 }) {
@@ -102,6 +107,9 @@ export function AdsReport({
           Instagram boosts and what sold alongside them. Ad spend is in US dollars, as Meta bills it; sales are in rupees.
         </p>
       </div>
+
+      {/* Above the dates, because it counts back from today whatever they are. */}
+      {ideas && ideas.length > 0 && <BoostNext ideas={ideas} />}
 
       <DateRangeFilter from={from} to={to} basePath="/finance/ads" />
 
@@ -280,6 +288,9 @@ function Notes() {
         'Higher and lower spend weeks are split at the middle week, counting only full weeks with ads.',
         `Who to target is suggested only from ${MIN_CONVERSATIONS} conversations, and when one side costs at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less.`,
         `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
+        `What to boost next always counts back from today, not the dates picked. A design is ready with at least ${MIN_SOLD} sold in ${SALES_DAYS} days, at least ${MIN_STOCK} in stock, and no boost in the last ${REST_DAYS} days. Designs come in order of profit on each one.`,
+        `Profit on each one is what the last ${SALES_DAYS} days' sales brought in less the cost in Blanxer, before ads, packaging and delivery. A design is left out as costly when its conversations cost over ${COSTLY} times the average, from ${MIN_CONVERSATIONS} conversations.`,
+        'Last boosted knows only boosts whose caption names the design. One boosted under a caption without its name looks as if it never was.',
         "Website and staff orders come from Blanxer's channel. Orders entered outside Blanxer are in neither.",
       ]}
     />

@@ -5,7 +5,7 @@ import { getLineFacts, getOrderFacts, getRestockRows } from '@/lib/reports/cache
 import { GoogleAnalyticsError } from '@/lib/website/googleAnalytics'
 import { loadTraffic, TRAFFIC_MAX_AGE_MINUTES } from '@/lib/website/loadTraffic'
 import { cartPicks, caseRows, isDay, shopEventRange, trafficRange, trend, websiteOrderDays, SHOP_EVENTS_FROM } from '@/lib/website/traffic'
-import { formatDate } from '@/lib/format'
+import { formatCount, formatDate } from '@/lib/format'
 import { PageNotes } from '../../PageNotes'
 import { DateRangeFilter } from '../DateRangeFilter'
 import { WebsiteReport } from './WebsiteReport'
@@ -28,7 +28,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: Prom
           <h1 className="text-2xl font-bold text-ink">Website</h1>
           <PageNotes notes={NOTES} />
         </div>
-        <p className="mt-1 text-sm text-muted">Who visits coversbee.com.np, where they come from, and which cases they look at.</p>
+        <p className="mt-1 text-sm text-muted">Who visits coversbee.com.np from Nepal, where they come from, and which cases they look at.</p>
       </div>
       <DateRangeFilter from={from} to={to} basePath="/finance/website" />
       {body}
@@ -63,7 +63,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: Prom
       </div>
     )
   }
-  if (traffic.visits === 0) return shell(<Message>Google Analytics counted no visits in these dates.</Message>)
+  if (traffic.visits === 0) return shell(<Message>Google Analytics counted no visits from Nepal in these dates{traffic.elsewhere > 0 && `, and ${formatCount(traffic.elsewhere)} from elsewhere`}.</Message>)
 
   // Orders from before Analytics was set up have no visits to compare with.
   const counted = { start: traffic.days[0]?.day ?? range.start, end: range.end }
@@ -73,6 +73,7 @@ export default async function WebsitePage({ searchParams }: { searchParams: Prom
     <WebsiteReport
       visitors={traffic.visitors}
       visits={traffic.visits}
+      elsewhere={traffic.elsewhere}
       orders={orderDays && orderDays.length}
       trend={trend(traffic.days, orderDays ?? [], counted)}
       sources={traffic.sources}
@@ -96,6 +97,7 @@ function Message({ children }: { children: React.ReactNode }) {
 }
 
 const NOTES = [
+  'Everything here counts visits from Nepal only, because that is where the customers are and many visits from abroad look like bots. Google guesses the country from the internet connection, so a customer using a VPN is left out.',
   'Visitors, visits and where they came from are Google Analytics figures. People who block tracking aren’t counted, so the real numbers are higher.',
   `Google takes a day or two to finish counting, so the latest days can still go up. This page asks Google again after ${TRAFFIC_MAX_AGE_MINUTES} minutes.`,
   'A visitor is one browser. Someone who uses both a phone and a computer counts twice. One visitor can make several visits.',

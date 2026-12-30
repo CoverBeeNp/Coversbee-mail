@@ -29,6 +29,22 @@ describe('dates', () => {
   })
 })
 
+describe('Nepal only', () => {
+  it('asks for visits from Nepal in every report but the count by country', () => {
+    const { countries, ...rest } = trafficRequests({ start: '2026-11-01', end: '2026-12-31' })
+    expect(countries!.dimensionFilter).toBeUndefined()
+    expect(Object.keys(rest)).toHaveLength(9)
+    for (const request of Object.values(rest)) expect(JSON.stringify(request.dimensionFilter)).toContain('{"fieldName":"countryId","inListFilter":{"values":["NP"]}}')
+    expect(JSON.stringify(rest.events!.dimensionFilter)).toContain('add_to_cart')
+  })
+
+  it('counts visits from anywhere else, or nowhere known, apart', () => {
+    const countries = report([{ countryId: 'NP', sessions: '14' }, { countryId: 'US', sessions: '5' }, { countryId: '(not set)', sessions: '2' }])
+    expect(readTraffic({ countries }).elsewhere).toBe(7)
+    expect(readTraffic({}).elsewhere).toBe(0)
+  })
+})
+
 describe('sourceLabel', () => {
   it.each([
     ['Organic Social', 'l.instagram.com', 'Instagram'],
@@ -70,7 +86,7 @@ describe('readTraffic', () => {
 
 describe('labels', () => {
   it.each([['/', 'Home page'], ['/product/clear-case', 'Clear Case'], ['/product/Clear-Case/', 'Clear Case'], ['/category/leather', 'Category: Leather'], ['/pages/terms', '/pages/terms'], ['(not set)', 'Unknown page'], ['', 'Unknown page']])('page %s is %s', (path, label) => expect(pageLabel(path)).toBe(label))
-  it.each([['Nepal', 'Kathmandu', 'Kathmandu'], ['India', 'Delhi', 'Delhi, India'], ['Nepal', '(not set)', 'Nepal, city unknown'], ['(not set)', '(not set)', 'Unknown']])('%s, %s is %s', (country, city, label) => expect(cityLabel(country, city)).toBe(label))
+  it.each([['Kathmandu', 'Kathmandu'], ['(not set)', 'City unknown'], ['', 'City unknown']])('city %s is %s', (city, label) => expect(cityLabel(city)).toBe(label))
 
   it('adds up pages and devices under one name', () => {
     const row = (over: ReportRow): ReportRow => ({ sessions: '2', addToCarts: '1', checkouts: '0', ecommercePurchases: '0', ...over })

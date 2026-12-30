@@ -19,6 +19,7 @@ function share(part: number, whole: number): string {
 export function WebsiteReport({
   visitors,
   visits,
+  elsewhere,
   orders,
   trend,
   sources,
@@ -33,6 +34,8 @@ export function WebsiteReport({
 }: {
   visitors: number
   visits: number
+  // Visits from outside Nepal, in none of the other figures.
+  elsewhere: number
   // Null when the app's own orders couldn't be read.
   orders: number | null
   trend: { unit: 'day' | 'week'; points: TrendPoint[] }
@@ -53,6 +56,7 @@ export function WebsiteReport({
 
   return (
     <>
+      {elsewhere > 0 && <p className="max-w-prose text-sm text-muted">Visits from Nepal only. {formatCount(elsewhere)} from other countries or an unknown place {elsewhere === 1 ? 'is' : 'are'} left out.</p>}
       {warnings.map((warning) => <p key={warning} className="max-w-prose text-sm text-muted">{warning}</p>)}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -14,7 +14,8 @@ const read = unstable_cache(
     const reports = await runReports(config, requests.map(([, request]) => request))
     return readTraffic(Object.fromEntries(requests.map(([name], i) => [name, reports[i]])))
   },
-  ['website-traffic', 'v1'],
+  // Change this when Traffic changes: saved copies outlive a deployment.
+  ['website-traffic', 'v2'],
   { revalidate: TRAFFIC_MAX_AGE_MINUTES * 60 }
 )
 
