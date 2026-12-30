@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { requireUser } from '@/lib/auth/requireUser'
-import { getAdDesigns, getAdResults, getAudience, getDailyMetrics, getLineFacts } from '@/lib/reports/cachedReports'
+import { boostIdeas } from '@/lib/ads/boostNext'
+import { nepalToday } from '@/lib/nepalTime'
+import { getAdDesigns, getAdResults, getAudience, getDailyMetrics, getLineFacts, getRestockRows } from '@/lib/reports/cachedReports'
 import { AdsReport } from './AdsReport'
 
 export const metadata: Metadata = { title: 'Ads & sales' }
@@ -18,8 +20,10 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
     .then(([audienceRows, adDesigns]) => ({ audienceRows, adDesigns }))
     .catch(() => null)
 
-  // Units sold per design, to show beside what was spent on it.
+  // Units sold per design, to show beside what was spent on it, and stock for
+  // what to boost next.
   const linesLoad = getLineFacts().catch(() => null)
+  const stockLoad = getRestockRows().catch(() => null)
 
   let loaded
   try {
@@ -37,6 +41,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   }
   const [metricRows, adRows] = loaded
 
-  const [audience, lines] = await Promise.all([audienceLoad, linesLoad])
-  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} from={from} to={to} />
+  const [audience, lines, stock] = await Promise.all([audienceLoad, linesLoad, stockLoad])
+  const ideas = audience && lines && stock ? boostIdeas({ lines, stock, ads: adRows, adDesigns: audience.adDesigns, audience: audience.audienceRows, today: nepalToday(new Date()) }) : null
+  return <AdsReport metricRows={metricRows} adRows={adRows} audience={audience} lines={lines} ideas={ideas} from={from} to={to} />
 }

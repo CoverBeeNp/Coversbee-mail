@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audienceByDesign, type AudienceRow } from './audience'
+import { audienceByDesign, targetOf, type AudienceRow } from './audience'
 
 function row(values: Partial<AudienceRow> & Pick<AudienceRow, 'gender' | 'age'>): AudienceRow {
   return { day: '2026-11-02', product_name: 'Shield Case', spend: 0, impressions: 0, conversations: 0, deep_conversations: 0, meta_orders: 0, ...values }
@@ -62,5 +62,31 @@ describe('audienceByDesign', () => {
     )
     expect(designs.map((d) => d.product)).toEqual(['Desert', 'Silicon', null])
     expect(all).toMatchObject({ spend: 16, conversations: 11 })
+  })
+})
+
+describe('targetOf', () => {
+  const target = (...rows: AudienceRow[]) => targetOf(audienceByDesign(rows).all)
+
+  it('picks the cheaper gender and the fewest neighbouring ages with most of its conversations', () => {
+    expect(target(
+      row({ gender: 'male', age: '18-24', spend: 2, conversations: 40 }),
+      row({ gender: 'male', age: '25-34', spend: 2, conversations: 45 }),
+      row({ gender: 'male', age: '35-44', spend: 1, conversations: 15 }),
+      row({ gender: 'female', age: '45-54', spend: 10, conversations: 90 })
+    )).toEqual({ gender: 'male', ages: '18–34', cheaperBy: expect.closeTo(0.55) })
+  })
+
+  it('counts both genders when they cost the same, and leaves out children and unknown ages', () => {
+    expect(target(
+      row({ gender: 'male', age: '65+', spend: 2, conversations: 20 }),
+      row({ gender: 'female', age: '55-64', spend: 2, conversations: 20 }),
+      row({ gender: 'female', age: '13-17', spend: 5, conversations: 50 }),
+      row({ gender: 'male', age: 'Unknown', spend: 5, conversations: 50 })
+    )).toEqual({ gender: null, ages: '55+', cheaperBy: null })
+  })
+
+  it('says nothing on too few conversations', () => {
+    expect(target(row({ gender: 'male', age: '18-24', spend: 1, conversations: 5 }))).toBeNull()
   })
 })

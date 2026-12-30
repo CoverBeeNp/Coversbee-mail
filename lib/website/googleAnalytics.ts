@@ -60,11 +60,14 @@ async function accessToken(config: GoogleConfig): Promise<string> {
   return body.access_token
 }
 
+type FieldFilter = { filter: { fieldName: string; inListFilter: { values: string[] } } }
+type Filter = FieldFilter | { andGroup: { expressions: FieldFilter[] } }
+
 export type ReportRequest = {
   dateRanges: { startDate: string; endDate: string }[]
   dimensions?: { name: string }[]
   metrics: { name: string }[]
-  dimensionFilter?: { filter: { fieldName: string; inListFilter: { values: string[] } } }
+  dimensionFilter?: Filter
   limit?: string
 }
 

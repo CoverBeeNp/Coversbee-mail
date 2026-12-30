@@ -41,9 +41,15 @@ export function shopEventRange(range: Range): Range | null {
   return start <= range.end ? { start, end: range.end } : null
 }
 
+// Customers are in Nepal, and many visits from elsewhere look like bots, so
+// every report but one asks for visits from Nepal alone.
+const NEPAL = 'NP'
+const only = (fieldName: string, ...values: string[]) => ({ filter: { fieldName, inListFilter: { values } } })
+const FROM_NEPAL = only('countryId', NEPAL)
+
 const names = (...list: string[]) => list.map((name) => ({ name }))
 
-type ReportName = 'totals' | 'daily' | 'sources' | 'pages' | 'cities' | 'devices' | 'events' | 'items' | 'cartOptions'
+type ReportName = 'totals' | 'daily' | 'sources' | 'pages' | 'cities' | 'devices' | 'countries' | 'events' | 'items' | 'cartOptions'
 export type TrafficRequests = Partial<Record<ReportName, ReportRequest>>
 export type TrafficReports = Partial<Record<ReportName, Report>>
 
@@ -53,15 +59,17 @@ export function trafficRequests(range: Range): TrafficRequests {
     dateRanges: dates(range),
     dimensions: names(...dimensions),
     metrics: names('sessions', 'addToCarts', 'checkouts', 'ecommercePurchases'),
+    dimensionFilter: FROM_NEPAL,
     limit: '1000',
   })
   const requests: TrafficRequests = {
-    totals: { dateRanges: dates(range), metrics: names('activeUsers', 'sessions') },
-    daily: { dateRanges: dates(range), dimensions: names('date'), metrics: names('sessions'), limit: '10000' },
+    totals: { dateRanges: dates(range), metrics: names('activeUsers', 'sessions'), dimensionFilter: FROM_NEPAL },
+    daily: { dateRanges: dates(range), dimensions: names('date'), metrics: names('sessions'), dimensionFilter: FROM_NEPAL, limit: '10000' },
     sources: visits('sessionDefaultChannelGroup', 'sessionSource'),
     pages: visits('landingPage'),
-    cities: visits('country', 'city'),
+    cities: visits('city'),
     devices: visits('deviceCategory'),
+    countries: { dateRanges: dates(range), dimensions: names('countryId'), metrics: names('sessions'), limit: '1000' },
   }
   const events = shopEventRange(range)
   if (!events) return requests
@@ -71,10 +79,10 @@ export function trafficRequests(range: Range): TrafficRequests {
       dateRanges: dates(events),
       dimensions: names('eventName'),
       metrics: names('activeUsers'),
-      dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: STEPS.map((step) => step.event) } } },
+      dimensionFilter: { andGroup: { expressions: [FROM_NEPAL, only('eventName', ...STEPS.map((step) => step.event))] } },
     },
-    items: { dateRanges: dates(events), dimensions: names('itemName'), metrics: names('itemsViewed', 'itemsAddedToCart'), limit: '1000' },
-    cartOptions: { dateRanges: dates(events), dimensions: names('itemId'), metrics: names('itemsAddedToCart'), limit: '10000' },
+    items: { dateRanges: dates(events), dimensions: names('itemName'), metrics: names('itemsViewed', 'itemsAddedToCart'), dimensionFilter: FROM_NEPAL, limit: '1000' },
+    cartOptions: { dateRanges: dates(events), dimensions: names('itemId'), metrics: names('itemsAddedToCart'), dimensionFilter: FROM_NEPAL, limit: '10000' },
   }
 }
 
@@ -88,6 +96,9 @@ export type ItemRow = { name: string; views: number; carts: number }
 export type Traffic = {
   visitors: number
   visits: number
+  // Visits from other countries, or from a place Google couldn't tell. In no
+  // other figure here.
+  elsewhere: number
   days: { day: string; visits: number }[]
   sources: VisitRow[]
   pages: VisitRow[]
@@ -132,12 +143,8 @@ export function pageLabel(path: string): string {
   return kind === 'category' ? `Category: ${title}` : title
 }
 
-export function cityLabel(country: string, city: string): string {
-  const known = (text: string) => (text && text !== '(not set)' ? text : null)
-  const place = known(city)
-  const land = known(country)
-  if (!place) return land ? `${land}, city unknown` : 'Unknown'
-  return !land || land === 'Nepal' ? place : `${place}, ${land}`
+export function cityLabel(city: string): string {
+  return city && city !== '(not set)' ? city : 'City unknown'
 }
 
 const DEVICES: Record<string, string> = { mobile: 'Phone', desktop: 'Computer', tablet: 'Tablet' }
@@ -175,13 +182,14 @@ export function readTraffic(reports: TrafficReports): Traffic {
   return {
     visitors: num(totals?.rows[0], 'activeUsers'),
     visits: num(totals?.rows[0], 'sessions'),
+    elsewhere: (reports.countries?.rows ?? []).filter((row) => row.countryId !== NEPAL).reduce((sum, row) => sum + num(row, 'sessions'), 0),
     days: (daily?.rows ?? [])
       .filter((row) => /^\d{8}$/.test(row.date))
       .map((row) => ({ day: `${row.date.slice(0, 4)}-${row.date.slice(4, 6)}-${row.date.slice(6)}`, visits: num(row, 'sessions') }))
       .sort((a, b) => a.day.localeCompare(b.day)),
     sources: visitRows(reports.sources, (row) => sourceLabel(row.sessionDefaultChannelGroup, row.sessionSource)),
     pages: visitRows(reports.pages, (row) => pageLabel(row.landingPage)),
-    cities: visitRows(reports.cities, (row) => cityLabel(row.country, row.city)),
+    cities: visitRows(reports.cities, (row) => cityLabel(row.city)),
     devices: visitRows(reports.devices, (row) => DEVICES[row.deviceCategory] ?? 'Other'),
     steps: events ? STEPS.map((step) => ({ label: step.label, people: people.get(step.event) ?? 0 })) : [],
     items: items ? itemRows(items.rows) : [],
