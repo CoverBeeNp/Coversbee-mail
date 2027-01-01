@@ -74,6 +74,7 @@ Reading `daily_metrics`:
 | `expense_repayments` | Expenses someone else paid that the business pays back: `paid_on` is null while owed, then the day the money left the bank. `repay_to` is null when it goes to whoever paid |
 | `automatic_emails` | The order emails the app can send by itself. `on_since` is null while one is off, and only later orders are emailed |
 | `order_offers` | One row per order and automatic email, added before sending so it can't go out twice. `code` is the customer's personal discount code, with `expires_at` and `used_at` |
+| `events` | The holidays and events on Events & offers: first and last day, `date_confirmed` (false until Hamro Patro has published the day), `skipped`, and `added_by_staff`. Offers aren't stored: they are read from Blanxer |
 | `sales_targets` | One row per month in which staff set the sales target on Today (`amount`, revenue without delivery). A month without one uses the latest before it, and 0 means no target |
 | `bank_balance` | One row: the balance staff last entered |
 | `month_reports` | The report made when a month is closed (`figures`, worked out by `lib/closing/monthReport.ts`), kept as it was that day. `close_month()` saves it with the month's costs, Daraz sales, statement and next target, all or nothing |

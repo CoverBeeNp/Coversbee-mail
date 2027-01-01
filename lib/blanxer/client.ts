@@ -15,15 +15,23 @@ const CF_HEADERS = {
   Referer: 'https://app.blanxer.com/',
 }
 
-export async function exchangeBlanxerApiKey(apiKey: string): Promise<{ token: string; storeId: string }> {
+export async function exchangeBlanxerApiKey(apiKey: string, signal?: AbortSignal): Promise<{ token: string; storeId: string }> {
   const res = await fetch(`${BASE_URL}/api-key/check`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...CF_HEADERS },
     body: JSON.stringify({ api_key: apiKey }),
+    signal,
   })
   if (!res.ok) throw new Error(`Blanxer API key exchange failed (${res.status})`)
   const body = await res.json()
   return { token: body.token as string, storeId: body.store._id as string }
+}
+
+// Any read-only endpoint of this store, as JSON.
+export async function blanxerGet(token: string, path: string, signal?: AbortSignal): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...CF_HEADERS }, signal })
+  if (!res.ok) throw new Error(`Blanxer ${path.split('/')[1]} read failed (${res.status})`)
+  return res.json()
 }
 
 export async function listBlanxerOrders(

@@ -17,6 +17,10 @@ import { UNSENT_EMAIL_DAYS, loadOrdersMissingEmail } from '@/lib/orders/unsentEm
 import { countOpenFailures } from '@/lib/orders/failedEmails'
 import { LATE_AFTER_DAYS, lateOrders } from '@/lib/analytics/deliverySpeed'
 import { ORDER_STATUS_BADGE, ORDER_STATUS_LABEL, blanxerStatusLabel, type OrderStatus } from '@/lib/types'
+import { tryLoadOffers } from '@/lib/blanxer/offers'
+import { REMIND_DAYS } from '@/lib/planner/events'
+import { loadEvents } from '@/lib/planner/loadEvents'
+import { eventsWithoutOffer } from '@/lib/planner/matchOffers'
 import { PageNotes } from '../PageNotes'
 import { PaceChart } from './PaceChart'
 import { TargetCard } from './TargetCard'
@@ -83,6 +87,8 @@ export default async function TodayPage() {
     bankBalance,
     unsentEmails,
     target,
+    events,
+    offers,
   ] = await Promise.all([
     // Oldest first. Open orders only, so this stays small as history grows.
     supabase
@@ -98,6 +104,12 @@ export default async function TodayPage() {
     getBankBalance(),
     loadOrdersMissingEmail(supabase, now),
     getSalesTarget(),
+    // A reminder only, so Today still opens without it.
+    loadEvents(nepalToday(now)).catch((error) => {
+      console.error((error as Error).message)
+      return null
+    }),
+    tryLoadOffers(now),
   ])
   const thisMonth = monthToDate(dailyRows, now)
   const pace = monthPace(dailyRows, nepalToday(now))
@@ -131,6 +143,8 @@ export default async function TodayPage() {
     unsentEmails: unsentEmails.length,
     failedSends,
     statementMonths: statements.map((s) => s.month),
+    // Without Blanxer's answer there is no telling, so nothing is asked.
+    eventsWithoutOffer: events && offers ? eventsWithoutOffer(events, offers, nepalToday(now)) : [],
     now,
   }).filter((todo) => todo.group !== 'Orders')
 
@@ -156,6 +170,7 @@ export default async function TodayPage() {
               `A warning shows here when there has been no complete sync for ${SYNC_STALE_AFTER_HOURS} hours.`,
               'This month follows the Nepal calendar day. Revenue leaves out delivery charges and cancelled or returned orders, and profit is revenue less the expenses entered.',
               'The sales target counts revenue the same way. On pace means sales have reached an even share of it for the days already finished, marked on the bar. A target stays until you change it.',
+              `An event is listed under Also to do from ${REMIND_DAYS} days before it until Blanxer has an offer for it.`,
               'The bank balance is the last one staff typed in on the Data page.',
             ]}
           />
@@ -295,7 +310,7 @@ export default async function TodayPage() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-muted">Emails and statements are up to date.</p>
+              <p className="mt-2 text-sm text-muted">Emails, offers and statements are up to date.</p>
             )}
           </section>
 

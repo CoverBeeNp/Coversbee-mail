@@ -468,6 +468,16 @@ describe('close_month', () => {
     }))
 })
 
+describe('events', () => {
+  it('starts with events in date order, and refuses one that ends before it starts', () =>
+    inRollback(db, async () => {
+      const rows = await db.query<{ name: string; day: string }>(`select name, starts_on::text as day from events order by starts_on`)
+      expect(rows.length).toBe(33)
+      expect(rows).toContainEqual({ name: 'Nepali New Year 2084', day: '2027-04-14' })
+      await expect(db.query(`insert into events (name, starts_on, ends_on) values ('Backwards', '2027-02-02', '2027-02-01')`)).rejects.toThrow(/check constraint/)
+    }))
+})
+
 describe('access', () => {
   it.each([
     'raw_blanxer_orders',
@@ -488,6 +498,7 @@ describe('access', () => {
     'month_reports',
     'automatic_emails',
     'order_offers',
+    'events',
     'stg_product_variants',
     'variant_sales',
     'restock_suggestions',

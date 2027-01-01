@@ -157,6 +157,20 @@ isOneToOne: false
       referencedColumns: ["order_id"]
     }
                   ]
+                },"events": {
+                  Row: {
+                    "added_by_staff": boolean,"created_at": string,"date_confirmed": boolean,"ends_on": string,"id": string,"name": string,"note": string | null,"skipped": boolean,"starts_on": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by_staff"?: boolean,"created_at"?: string,"date_confirmed"?: boolean,"ends_on": string,"id"?: string,"name": string,"note"?: string | null,"skipped"?: boolean,"starts_on": string
+                  }
+                  Update: {
+                    "added_by_staff"?: boolean,"created_at"?: string,"date_confirmed"?: boolean,"ends_on"?: string,"id"?: string,"name"?: string,"note"?: string | null,"skipped"?: boolean,"starts_on"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"expense_categories": {
                   Row: {
                     "created_at": string,"id": string,"name": string
