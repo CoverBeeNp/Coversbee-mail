@@ -2,7 +2,7 @@ import { itemVariantLabel, type OrderItem } from '@/lib/types'
 import type { EmailedStatus } from '@/lib/orders/orderEmails'
 import { formatDate } from '@/lib/format'
 import { lastDay, nepalToday } from '@/lib/nepalTime'
-import { ACCESSORY_PERCENT, CASES_PER_CODE, CASE_PERCENT, type OfferItem } from '@/lib/offers/offers'
+import { ACCESSORY_PERCENT, CASES_PER_CODE, CASE_PERCENT, COMBO_ACCESSORY, COMBO_PERCENT, DAMAGE_DAYS, type OfferItem } from '@/lib/offers/offers'
 import type { EmailOffer } from '@/lib/offers/orderOffer'
 
 const CUSTOMER_CARE_EMAIL = 'info@coversbee.com.np'
@@ -139,10 +139,19 @@ function offerTable(items: OfferItem[]): string {
 
 const instagram = `<a href="${INSTAGRAM_URL}">Instagram (@coversbee.nepal)</a>`
 
+const damagePromise = `<strong>${DAMAGE_DAYS}-day damage replacement:</strong> if your item arrives damaged, message us on ${instagram} within ${DAMAGE_DAYS} days of delivery with your order number and a photo of the damage, and we&rsquo;ll replace it. You pay the delivery to send it back to us, and we pay the delivery of the replacement to you.`
+
+function codeBox(offer: EmailOffer, covers: string): string {
+  return `<div style="margin:16px 0; padding:16px; background:#fff6e3; border:2px dashed #fbb336; border-radius:12px; text-align:center;">
+      <span style="font-size:14px;">Your personal code, for ${covers} only</span><br>
+      <strong style="font-size:26px; letter-spacing:0.06em;">${escapeHtml(offer.code ?? '')}</strong><br>
+      <span style="font-size:14px;">Use it by 11:59 PM on ${formatDate(lastDay(offer.endsAt))}, Nepal time</span>
+    </div>`
+}
+
 // Says exactly what the code covers, so nobody expects it on anything else.
 function caseOffer(offer: EmailOffer): string {
   const names = listText(offer.items.map((item) => escapeHtml(item.name)))
-  const day = formatDate(lastDay(offer.endsAt))
   return `
     ${heading(`${CASE_PERCENT}% off the ${names}`)}
     <p>${offer.items.some((item) => item.phone)
@@ -150,11 +159,7 @@ function caseOffer(offer: EmailOffer): string {
       : 'Know someone who needs a case? You can use this for a gift.'} As a thank you for your order:</p>
     ${offerTable(offer.items)}
     <p><strong>This ${CASE_PERCENT}% off is only for the ${names} shown above. It does not apply to any other product on our website or Instagram.</strong></p>
-    <div style="margin:16px 0; padding:16px; background:#fff6e3; border:2px dashed #fbb336; border-radius:12px; text-align:center;">
-      <span style="font-size:14px;">Your personal code, for the ${names} only</span><br>
-      <strong style="font-size:26px; letter-spacing:0.06em;">${escapeHtml(offer.code ?? '')}</strong><br>
-      <span style="font-size:14px;">Use it by 11:59 PM on ${day}, Nepal time</span>
-    </div>
+    ${codeBox(offer, `the ${names}`)}
     <p><strong>To use it:</strong> take a screenshot of the code above and message it to us on ${instagram} with your phone model and the colour you want. We&rsquo;ll check the code and place the order with you there.</p>
     <p style="font-size:14px; margin-bottom:4px;"><strong>Good to know</strong></p>
     <ul style="font-size:14px; padding-left:20px; margin:0;">
@@ -177,7 +182,8 @@ function renderDelivered(order: TransactionalOrder): { subject: string; html: st
     <p>Your order #${orderNumberText(order)} has been delivered. Thank you for choosing CoversBee!</p>
     ${order.items.length > 0 ? itemsHtml(order.items) : ''}
     <p><strong>Delivered to:</strong> ${addressText(order)}</p>
-    <p>If anything isn&rsquo;t right with it, message us on ${instagram} and we&rsquo;ll sort it out.</p>
+    <p>${damagePromise}</p>
+    <p>If anything else isn&rsquo;t right, message us on ${instagram} and we&rsquo;ll sort it out.</p>
     ${offer ? caseOffer(offer) : ''}
     ${heading('How did we do?')}
     <p>A quick review helps other customers find CoversBee&rsquo;s products and services:</p>
@@ -202,6 +208,7 @@ export function renderReceivedEmail(order: TransactionalOrder, now: Date): { sub
     ${itemsHtml(order.items)}
     <p><strong>Total, with delivery:</strong> Rs ${order.total ?? ''}<br><strong>Delivering to:</strong> ${addressText(order)}</p>
     <p>If anything here is wrong, message us on ${instagram} soon so we can fix it before it leaves.</p>
+    <p>${damagePromise}</p>
     ${offer ? `
     ${heading('Add something, with no extra delivery charge')}
     <p>These accessories are ${ACCESSORY_PERCENT}% off for you, and they travel in the same parcel, so <strong>delivery costs nothing more</strong>:</p>
@@ -237,6 +244,40 @@ const RENDERERS: Record<EmailedStatus, (order: TransactionalOrder) => { subject:
 
 export function renderTransactionalEmail(status: EmailedStatus, order: TransactionalOrder): { subject: string; html: string } {
   return RENDERERS[status](order)
+}
+
+// Sent by the app 8 weeks after a customer's last order. Calls the cases new
+// only when they are.
+export function renderEightWeeksEmail({ customerName, customerId, offer, isNew, accessory }: { customerName: string | null; customerId: string | null; offer: EmailOffer; isNew: boolean; accessory: OfferItem | null }): { subject: string; html: string } {
+  const pair = `a case and a ${COMBO_ACCESSORY} bought together`
+  const many = offer.items.length > 1
+  const phone = offer.items.find((item) => item.phone)?.phone
+  const forPhone = phone ? ` for your ${escapeHtml(phone)}` : ''
+  const accessoryUrl = accessory?.slug ? `${SHOP_URL}/product/${encodeURIComponent(accessory.slug)}` : SHOP_URL
+  const html = shell(`
+    <p>Hi ${customerName ? escapeHtml(customerName) : 'there'},</p>
+    <p>Thank you for ordering from CoversBee about two months ago. We hope it is serving you well.</p>
+    <p>${isNew ? `We have added ${many ? 'new cases' : 'a new case'}${forPhone} lately, and you` : 'You'} can have <strong>${COMBO_PERCENT}% off when you buy any case together with a ${COMBO_ACCESSORY}</strong>.</p>
+    ${heading(isNew ? `New${forPhone || ' at CoversBee'}` : many ? `Cases${forPhone || ' we have in stock'}` : `A case${forPhone || ' we have in stock'}`)}
+    <p style="color:#746f63; font-size:14px; margin:0;">Each price is for the case and one <a href="${escapeHtml(accessoryUrl)}" style="color:#8a5a00; font-weight:700;">${COMBO_ACCESSORY}</a> together${accessory && accessory.colours.length > 0 ? `. The ${COMBO_ACCESSORY} is in stock in ${escapeHtml(listText(accessory.colours))}` : ''}.</p>
+    ${offerTable(offer.items)}
+    ${button(SHOP_URL, 'See all our cases')}
+    ${codeBox(offer, pair)}
+    <p><strong>To use it:</strong> take a screenshot of the code above and message it to us on ${instagram} with your phone model, the case you want and its colour. We&rsquo;ll check the code and place the order with you there.</p>
+    <p style="font-size:14px; margin-bottom:4px;"><strong>Good to know</strong></p>
+    <ul style="font-size:14px; padding-left:20px; margin:0;">
+      <li>The code is good once, for one case of any design and one ${COMBO_ACCESSORY} in the same order. It gives nothing off either one alone.</li>
+      <li>The prices crossed out are our regular prices for the two. If they are on sale for less when you message us, you pay the lower price instead.</li>
+      <li>Nothing else shown in a product photo is included.</li>
+      <li>It works only through Instagram, not at checkout on the website.</li>
+      <li>It can&rsquo;t be used together with another offer, on an order already placed, or exchanged for cash.</li>
+      <li>Delivery is charged as usual.</li>
+      <li>Colours and phone models depend on what is in stock when you message us.</li>
+      <li>${damagePromise}</li>
+    </ul>
+    <p>Best,<br>CoversBee</p>
+  `, customerId ?? undefined)
+  return { subject: isNew ? `New cases at CoversBee, and ${COMBO_PERCENT}% off with a ${COMBO_ACCESSORY}` : `${COMBO_PERCENT}% off a case with a ${COMBO_ACCESSORY}`, html }
 }
 
 // A message staff wrote to one past customer. Blank lines start a paragraph.

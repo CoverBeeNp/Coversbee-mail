@@ -1,8 +1,9 @@
 import { nepalToday } from '@/lib/nepalTime'
 import { formatMonthLong } from '@/lib/format'
+import { eventAnchor } from '@/lib/planner/events'
 import { previousMonthKey } from '@/lib/statements/monthKey'
 
-export type TodoGroup = 'Orders' | 'Emails' | 'Finance'
+export type TodoGroup = 'Orders' | 'Emails' | 'Offers' | 'Finance'
 export type Todo = { group: TodoGroup; label: string; count: number | null; href: string }
 
 export type TodoInput = {
@@ -13,6 +14,8 @@ export type TodoInput = {
   unsentEmails: number
   failedSends: number
   statementMonths: string[]
+  // Events coming up with no offer in Blanxer.
+  eventsWithoutOffer: { id: string; name: string }[]
   now: Date
 }
 
@@ -27,6 +30,10 @@ export function buildTodos(input: TodoInput): Todo[] {
     { group: 'Emails', label: 'Send order emails', count: input.unsentEmails, href: '/orders?email=unsent', due: input.unsentEmails > 0 },
     { group: 'Emails', label: 'Fix failed emails', count: input.failedSends, href: '/email-log?show=failed', due: input.failedSends > 0 },
   ]
+
+  for (const event of input.eventsWithoutOffer) {
+    candidates.push({ group: 'Offers', label: `Set up an offer for ${event.name}`, count: null, href: `/planner#${eventAnchor(event.id)}`, due: true })
+  }
 
   const lastMonth = previousMonthKey(nepalToday(input.now).slice(0, 7))
   candidates.push({

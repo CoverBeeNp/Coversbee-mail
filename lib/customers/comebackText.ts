@@ -1,5 +1,7 @@
 // The come-back email: what it says to begin with, and how often one can go out.
 export const COMEBACK_TEMPLATE = 'comeback'
+// With the one the app sends after 8 weeks. Both share the limits below.
+export const COMEBACK_TEMPLATES = [COMEBACK_TEMPLATE, 'eight_weeks']
 // Few and spread out, because Zoho blocks a mailbox that sends in bursts.
 export const COMEBACK_DAILY_LIMIT = 10
 export const COMEBACK_GAP_DAYS = 60

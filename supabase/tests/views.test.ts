@@ -402,6 +402,7 @@ describe('order_offers', () => {
   it('starts with every automatic email off', async () => {
     expect(await db.query(`select template, on_since from automatic_emails order by template`)).toEqual([
       { template: 'delivered', on_since: null },
+      { template: 'eight_weeks', on_since: null },
       { template: 'received', on_since: null },
     ])
   })
@@ -419,6 +420,7 @@ describe('order_offers', () => {
       expect(await claim(901, 'BEE-AAAAAA')).toHaveLength(1)
       expect(await claim(901, 'BEE-BBBBBB')).toHaveLength(0)
       expect(await claim(901, null, 'received')).toHaveLength(1)
+      expect(await claim(901, 'BEE-CCCCCC', 'eight_weeks')).toHaveLength(1)
       await expect(claim(902, 'BEE-AAAAAA')).rejects.toThrow(/unique/)
     }))
 })
@@ -468,6 +470,16 @@ describe('close_month', () => {
     }))
 })
 
+describe('events', () => {
+  it('starts with events in date order, and refuses one that ends before it starts', () =>
+    inRollback(db, async () => {
+      const rows = await db.query<{ name: string; day: string }>(`select name, starts_on::text as day from events order by starts_on`)
+      expect(rows.length).toBe(33)
+      expect(rows).toContainEqual({ name: 'Nepali New Year 2084', day: '2027-04-14' })
+      await expect(db.query(`insert into events (name, starts_on, ends_on) values ('Backwards', '2027-02-02', '2027-02-01')`)).rejects.toThrow(/check constraint/)
+    }))
+})
+
 describe('access', () => {
   it.each([
     'raw_blanxer_orders',
@@ -488,6 +500,7 @@ describe('access', () => {
     'month_reports',
     'automatic_emails',
     'order_offers',
+    'events',
     'stg_product_variants',
     'variant_sales',
     'restock_suggestions',

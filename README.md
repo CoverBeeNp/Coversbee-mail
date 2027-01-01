@@ -9,6 +9,7 @@ The internal tool CoversBee staff use to run the store. It brings orders, custom
 | Section | What it's for |
 | --- | --- |
 | **Today** | What needs doing now, and how the month is going against the sales target |
+| **Events & offers** | Coming holidays on the Nepali calendar, which slow stock to clear at each, and the offers made in Blanxer |
 | **Orders** | Every Blanxer order, plus sales made outside Blanxer |
 | **Customers** | Who bought what, who hasn't been back, and their discount codes |
 | **Email log** | Which emails went out, which failed, and the switches for automatic ones |

@@ -19,6 +19,7 @@ describe('renderTransactionalEmail', () => {
     })
     expect(html).toContain('Dulal chowk, Kapan')
     expect(html).toContain('instagram.com/coversbee.nepal')
+    expect(html).toContain('3-day damage replacement')
   })
 
   it('includes the Google review link and an SMS review heads-up for "delivered"', () => {
@@ -133,6 +134,7 @@ describe('offers in order emails', () => {
     const { html } = renderReceivedEmail({ ...order, offer: { code: null, endsAt: words.includes('today') ? '2026-12-27T18:15:00Z' : '2026-12-28T18:15:00Z', items: [item] } }, new Date(now))
     expect(html).toContain(words)
     expect(html).toContain('delivery costs nothing more')
+    expect(html).toContain('3-day damage replacement')
   })
 
   it('leaves out an image that is not https', () => {

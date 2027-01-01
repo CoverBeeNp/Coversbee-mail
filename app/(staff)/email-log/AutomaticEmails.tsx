@@ -4,9 +4,10 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { setAutomaticEmail } from '@/lib/offers/offerActions'
 import { formatNepalTime } from '@/lib/format'
+import type { OfferTemplate } from '@/lib/offers/offers'
 import { Modal } from '../finance/Modal'
 
-export type AutomaticEmail = { template: 'received' | 'delivered'; label: string; when: string; onSince: string | null; subject: string; html: string }
+export type AutomaticEmail = { template: OfferTemplate; label: string; when: string; onSince: string | null; subject: string; html: string }
 
 export function AutomaticEmails({ emails, note }: { emails: AutomaticEmail[]; note: string }) {
   const router = useRouter()
@@ -33,7 +34,7 @@ export function AutomaticEmails({ emails, note }: { emails: AutomaticEmail[]; no
             <div className="min-w-0 flex-1 basis-64 text-sm">
               <p className="font-medium text-ink">{label} <span className={onSince ? 'text-positive' : 'text-muted'}>{onSince ? 'On' : 'Off'}</span></p>
               <p className="text-muted">{when}{onSince && `. On since ${formatNepalTime(onSince)}`}</p>
-              {asking === template && <p className="mt-2 text-ink-soft">Customers will be emailed with nobody checking first. Orders from before now are left out.</p>}
+              {asking === template && <p className="mt-2 text-ink-soft">Customers will be emailed with nobody checking first. {template === 'eight_weeks' ? 'Customers already past 8 weeks are left out. Email those from Retain Customer.' : 'Orders from before now are left out.'}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
               <Modal triggerLabel="See the email" triggerClassName="btn-outline" title={subject}>

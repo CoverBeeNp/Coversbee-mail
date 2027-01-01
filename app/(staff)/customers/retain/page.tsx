@@ -8,7 +8,7 @@ import { getReportOrders } from '@/lib/reports/cachedReports'
 import { DEFAULT_RETAIN_DAYS, RETAIN_DAY_OPTIONS, lapsedCustomers } from '@/lib/customers/retain'
 import { isRevenueOrder } from '@/lib/analytics/orderFilters'
 import { BACK_WITHIN_DAYS, broughtBack } from '@/lib/customers/broughtBack'
-import { COMEBACK_DAILY_LIMIT, COMEBACK_GAP_DAYS, COMEBACK_TEMPLATE, comebackMessage } from '@/lib/customers/comebackText'
+import { COMEBACK_DAILY_LIMIT, COMEBACK_GAP_DAYS, COMEBACK_TEMPLATE, COMEBACK_TEMPLATES, comebackMessage } from '@/lib/customers/comebackText'
 import { designName, phonesOf } from '@/lib/restock/phones'
 import type { OrderItem } from '@/lib/types'
 import { BroughtBackCard } from './BroughtBackCard'
@@ -71,7 +71,7 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
     const item = (order.parsed_items as OrderItem[] | null)?.[0]
     if (order.customer_id && item && isRevenueOrder(order.status)) lastItem.set(order.customer_id, { design: item.name ? designName(item.name) : null, phone: phonesOf(item.variant ?? null)[0] ?? null })
   }
-  const lastComeback = new Map(log.filter((row) => row.template_used === COMEBACK_TEMPLATE).map((row) => [row.customer_id, row.sent_at]))
+  const lastComeback = new Map(log.filter((row) => COMEBACK_TEMPLATES.includes(row.template_used)).map((row) => [row.customer_id, row.sent_at]))
 
   const later = orders.filter((o) => isRevenueOrder(o.status)).map((o) => ({ customerId: o.customer_id, createdAt: o.created_at, amount: (o.total ?? 0) - (o.delivery_charge ?? 0) }))
   const contacts = (template: string) => log.filter((row) => row.template_used === template).map((row) => ({ customerId: row.customer_id, at: row.sent_at }))
@@ -82,6 +82,7 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
   const untold = orders.filter((o) => o.customer_id && o.status === 'Delivered' && firstEmail && (o.delivered_at ?? o.created_at) >= firstEmail && !told.has(o.id)).map((o) => ({ customerId: o.customer_id!, at: o.delivered_at ?? o.created_at }))
   const results = [
     { label: 'Come-back email', result: broughtBack(contacts(COMEBACK_TEMPLATE), later, now) },
+    { label: 'Email after 8 weeks', result: broughtBack(contacts('eight_weeks'), later, now) },
     { label: 'Delivered email', result: broughtBack(delivered, later, now) },
     { label: 'Delivered, no email', result: broughtBack(untold, later, now) },
   ]
@@ -123,7 +124,7 @@ export default async function RetainCustomerPage({ searchParams }: { searchParam
                 `A customer is listed when their last order was at least ${days} days ago. Pick another number of days at the top.`,
                 "Cancelled and returned orders don't count, and spending leaves out delivery charges.",
                 'Customers who spent the most come first.',
-                `Up to ${COMEBACK_DAILY_LIMIT} come-back emails can go out a day, and one customer gets at most one in ${COMEBACK_GAP_DAYS} days. Zoho blocks a mailbox that sends many at once.`,
+                `Up to ${COMEBACK_DAILY_LIMIT} come-back emails can go out a day, counting the ones the app sends after 8 weeks, and one customer gets at most one in ${COMEBACK_GAP_DAYS} days. Zoho blocks a mailbox that sends many at once.`,
                 `Someone came back if they ordered within ${BACK_WITHIN_DAYS} days of the email. They might have ordered anyway, so compare the rows rather than reading one alone.`,
                 'The Delivered, no email row is orders delivered since the first Delivered email went out.',
                 `The share counts everyone emailed, so it can still rise while some have time left to order.`,

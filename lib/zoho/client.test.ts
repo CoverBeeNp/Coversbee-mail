@@ -77,4 +77,15 @@ describe('sendEmail', () => {
       sendEmail(supabase as any, { to: 'a@b.com', subject: 'hi', htmlBody: '<p>hi</p>' })
     ).rejects.toThrow(ZohoSendError)
   })
+
+  it('gets a new login token and tries once more when Zoho refuses the old one', async () => {
+    const supabase = mockSupabase({ access_token: 'old', expires_at: new Date(Date.now() + 60_000).toISOString() })
+    const reply = (status: number, body: any) => ({ ok: status === 200, status, json: async () => body }) as Response
+    const fetchSpy = vi.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply(401, {}))
+      .mockResolvedValueOnce(reply(200, { access_token: 'new', expires_in: 3600 }))
+      .mockResolvedValueOnce(reply(200, { data: { messageId: 'm1' } }))
+    expect(await sendEmail(supabase as any, { to: 'a@b.com', subject: 'hi', htmlBody: '<p>hi</p>' })).toEqual({ messageId: 'm1' })
+    expect((fetchSpy.mock.calls[2][1]!.headers as any).Authorization).toBe('Zoho-oauthtoken new')
+  })
 })

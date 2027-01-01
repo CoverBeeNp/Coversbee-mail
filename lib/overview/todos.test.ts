@@ -8,6 +8,7 @@ const quiet: TodoInput = {
   lateOrders: 0,
   unsentEmails: 0,
   failedSends: 0,
+  eventsWithoutOffer: [],
   statementMonths: ['2026-09'],
   now: new Date('2026-10-31T12:00:00Z'),
 }
@@ -32,6 +33,10 @@ describe('buildTodos', () => {
       ['Chase late orders', 3, '/overview#late'],
       ['Send order emails', 5, '/orders?email=unsent'],
     ])
+  })
+
+  it('asks for an offer for an event that has none', () => {
+    expect(buildTodos({ ...quiet, eventsWithoutOffer: [{ id: 'e1', name: 'Holi' }] })).toEqual([{ group: 'Offers', label: 'Set up an offer for Holi', count: null, href: '/planner#event-e1' }])
   })
 
   it('asks for last month\'s statement when it is missing', () => {

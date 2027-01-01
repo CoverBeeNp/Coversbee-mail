@@ -5,7 +5,7 @@ export type NavGroup = { label: string | null; links: NavLink[] }
 // The sidebar follows the working day: see what needs doing, fulfil orders,
 // then look after the money.
 export const NAV_GROUPS: NavGroup[] = [
-  { label: null, links: [{ href: '/overview', label: 'Today' }] },
+  { label: null, links: [{ href: '/overview', label: 'Today' }, { href: '/planner', label: 'Events & offers' }] },
   {
     label: 'Orders',
     links: [

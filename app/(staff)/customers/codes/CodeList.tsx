@@ -7,7 +7,7 @@ import { setCodeUsed } from '@/lib/offers/offerActions'
 import { formatDate } from '@/lib/format'
 import { lastDay } from '@/lib/nepalTime'
 
-export type Code = { id: string; code: string; orderId: string; orderNumber: string | null; customer: string; sentAt: string; endsAt: string; usedAt: string | null; ended: boolean; cancelled: boolean }
+export type Code = { id: string; code: string; covers: string; orderId: string; orderNumber: string | null; customer: string; sentAt: string; endsAt: string; usedAt: string | null; ended: boolean; cancelled: boolean }
 
 const plain = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
@@ -56,7 +56,7 @@ export function CodeList({ codes }: { codes: Code[] }) {
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id}>
-                  <td className="whitespace-nowrap font-semibold tabular-nums text-ink">{c.code}<span className="block whitespace-normal text-xs font-normal text-muted md:hidden">{c.customer}, <Link className="text-link" href={`/orders/${c.orderId}`}>#{c.orderNumber}</Link></span></td>
+                  <td className="whitespace-nowrap font-semibold tabular-nums text-ink">{c.code}<span className="block whitespace-normal text-xs font-normal text-ink-soft">{c.covers}</span><span className="block whitespace-normal text-xs font-normal text-muted md:hidden">{c.customer}, <Link className="text-link" href={`/orders/${c.orderId}`}>#{c.orderNumber}</Link></span></td>
                   <td className="text-ink max-md:hidden">{c.customer}</td>
                   <td className="max-md:hidden"><Link className="text-link" href={`/orders/${c.orderId}`}>#{c.orderNumber}</Link></td>
                   <td>{state(c)}</td>
