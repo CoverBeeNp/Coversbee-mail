@@ -208,6 +208,7 @@ export function renderReceivedEmail(order: TransactionalOrder, now: Date): { sub
     ${itemsHtml(order.items)}
     <p><strong>Total, with delivery:</strong> Rs ${order.total ?? ''}<br><strong>Delivering to:</strong> ${addressText(order)}</p>
     <p>If anything here is wrong, message us on ${instagram} soon so we can fix it before it leaves.</p>
+    <p>${damagePromise}</p>
     ${offer ? `
     ${heading('Add something, with no extra delivery charge')}
     <p>These accessories are ${ACCESSORY_PERCENT}% off for you, and they travel in the same parcel, so <strong>delivery costs nothing more</strong>:</p>
