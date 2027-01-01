@@ -19,6 +19,7 @@ describe('renderTransactionalEmail', () => {
     })
     expect(html).toContain('Dulal chowk, Kapan')
     expect(html).toContain('instagram.com/coversbee.nepal')
+    expect(html).toContain('3-day damage replacement')
   })
 
   it('includes the Google review link and an SMS review heads-up for "delivered"', () => {

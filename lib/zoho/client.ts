@@ -3,10 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export class ZohoAuthError extends Error {}
 export class ZohoSendError extends Error {}
 
-export async function getAccessToken(supabase: SupabaseClient): Promise<string> {
+export async function getAccessToken(supabase: SupabaseClient, renew = false): Promise<string> {
   const { data: row } = await supabase.from('zoho_oauth_state').select('access_token, expires_at').single()
 
-  if (row?.access_token && row.expires_at && new Date(row.expires_at) > new Date()) {
+  if (!renew && row?.access_token && row.expires_at && new Date(row.expires_at) > new Date()) {
     return row.access_token
   }
 
@@ -40,8 +40,7 @@ export async function sendEmail(
   supabase: SupabaseClient,
   { to, subject, htmlBody }: { to: string; subject: string; htmlBody: string }
 ): Promise<{ messageId: string }> {
-  const token = await getAccessToken(supabase)
-  const response = await fetch(
+  const post = (token: string) => fetch(
     `https://mail.zoho.com/api/accounts/${process.env.ZOHO_ACCOUNT_ID}/messages`,
     {
       method: 'POST',
@@ -58,6 +57,10 @@ export async function sendEmail(
       }),
     }
   )
+  let response = await post(await getAccessToken(supabase))
+  // Zoho can refuse a login token before its time is up. Nothing was sent, so a
+  // new one is asked for and the email tried once more.
+  if (response.status === 401) response = await post(await getAccessToken(supabase, true))
 
   let payload
   try {

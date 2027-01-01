@@ -18,10 +18,8 @@ vi.mock('@/lib/supabase/server', () => ({
         : {
             insert: async (values: any) => { inserts.push(values); return { error: null } },
             select: () => ({
-              eq: (column: string) =>
-                column === 'status'
-                  ? { gte: async () => ({ data: blocks, error: null }) }
-                  : { eq: () => ({ gte: async () => ({ data: recent, error: null }) }) },
+              eq: () => ({ gte: async () => ({ data: blocks, error: null }) }),
+              in: () => ({ eq: () => ({ gte: async () => ({ data: recent, error: null }) }) }),
             }),
           },
   }),

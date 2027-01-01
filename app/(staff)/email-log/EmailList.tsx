@@ -106,7 +106,7 @@ export function EmailList() {
                   <td className="whitespace-nowrap text-ink-soft max-md:hidden">{formatNepalTime(r.sent_at)}</td>
                   <td>{r.orders ? <Link className="text-link" href={`/orders/${r.order_id}`}>#{r.orders.blanxer_order_number}</Link> : '—'}</td>
                   <td className="text-ink-soft max-md:hidden">{r.customers?.name ?? '—'}</td>
-                  <td className="text-ink-soft">{r.template_used === COMEBACK_TEMPLATE ? 'Come back' : r.type === 'marketing' ? `Campaign: ${r.template_used}` : (ORDER_STATUS_LABEL[r.template_used as OrderStatus] ?? r.template_used)}
+                  <td className="text-ink-soft">{r.template_used === COMEBACK_TEMPLATE ? 'Come back' : r.template_used === 'eight_weeks' ? 'After 8 weeks' : r.type === 'marketing' ? `Campaign: ${r.template_used}` : (ORDER_STATUS_LABEL[r.template_used as OrderStatus] ?? r.template_used)}
                     <span className="mt-0.5 block text-xs text-muted md:hidden">{r.customers?.name}</span>
                     <span className="block text-xs text-muted md:hidden">{formatNepalTime(r.sent_at)}</span>
                   </td>

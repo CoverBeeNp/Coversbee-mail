@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
 import { formatDate } from '@/lib/format'
 import { lastDay } from '@/lib/nepalTime'
-import { isCodeCancelled } from './offers'
+import { OFFER_TEMPLATES, isCodeCancelled, type OfferTemplate } from './offers'
 import { MISSING_TABLE } from './orderOffer'
 
 const NOT_READY = "This can't be saved yet: the database is missing the automatic emails update."
@@ -12,10 +12,11 @@ const NOT_READY = "This can't be saved yet: the database is missing the automati
 // Both return what went wrong, or null.
 export async function setAutomaticEmail(template: string, on: boolean): Promise<string | null> {
   await requireUser()
-  if (template !== 'received' && template !== 'delivered') return 'Pick an email.'
+  if (!OFFER_TEMPLATES.includes(template as OfferTemplate)) return 'Pick an email.'
   const { error } = await createServiceClient().from('automatic_emails').upsert({ template, on_since: on === true ? new Date().toISOString() : null })
   if (!error) return null
-  return MISSING_TABLE.includes(error.code) ? NOT_READY : `Couldn't save: ${error.message}`
+  // 23514: the table doesn't know this email yet (migration 0031).
+  return [...MISSING_TABLE, '23514'].includes(error.code) ? NOT_READY : `Couldn't save: ${error.message}`
 }
 
 export async function setCodeUsed(offerId: string, used: boolean): Promise<string | null> {

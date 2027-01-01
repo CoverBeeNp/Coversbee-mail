@@ -16,12 +16,25 @@ const CASE_NOTES: Record<string, string> = {
 export const ACCESSORY_PERCENT = 5
 export const ACCESSORIES = ['Sucker Pro', 'Lens Guard', 'Silicone Phone Wallet With Stand']
 
+// The come-back email: any case bought together with this accessory.
+export const COMBO_PERCENT = 10
+export const COMBO_DAYS = 14
+export const COMBO_ACCESSORY = 'Sucker Pro'
+// A design counts as new for this long after it was first listed in Blanxer.
+export const NEW_CASE_DAYS = 90
+export const COMBO_CASES_SHOWN = 3
+// Days a customer has to tell us an item arrived damaged.
+export const DAMAGE_DAYS = 3
+
 // After this hour "before midnight" leaves too little time, so it means tomorrow's.
 const LATE_HOUR = 21
 
-export type OfferTemplate = 'received' | 'delivered'
+export type OfferTemplate = 'received' | 'delivered' | 'eight_weeks'
+export const OFFER_TEMPLATES: OfferTemplate[] = ['received', 'delivered', 'eight_weeks']
 export type StockRow = { product_name: string | null; option_name: string | null; price: number | null; stock: number }
 export type ProductPage = { name: string; slug: string | null; image: string | null }
+// onSale is false for drafts and for listings since removed from the store.
+export type ListedProduct = ProductPage & { listedAt: string | null; onSale: boolean; categories: string[] }
 export type OfferItem = {
   name: string
   price: number
@@ -48,9 +61,10 @@ export function offerPrice(price: number, percent: number): number {
 }
 
 // The end of an offer, always a midnight in Nepal, so the last day named in the
-// email counts in full: 14 days on for a case, the next midnight for an accessory.
+// email counts in full: 14 days on for a code, the next midnight for an accessory.
 export function offerEnds(template: OfferTemplate, now: Date): Date {
   if (template === 'delivered') return nepalMidnight(now, CASE_DAYS + 1)
+  if (template === 'eight_weeks') return nepalMidnight(now, COMBO_DAYS + 1)
   const hour = new Date(now.getTime() + NEPAL_OFFSET_MS).getUTCHours()
   return nepalMidnight(now, hour >= LATE_HOUR ? 2 : 1)
 }
@@ -110,6 +124,42 @@ export function offerItems(names: string[], percent: number, rows: StockRow[], p
 export function accessoryItems(rows: StockRow[], pages: ProductPage[], items: { name: string; variant: string | null }[]): OfferItem[] {
   const bought = new Set(items.map((item) => designName(item.name)))
   return offerItems(ACCESSORIES.filter((name) => !bought.has(name)), ACCESSORY_PERCENT, rows, pages, orderPhones(items)).filter((item) => item.otherPhones.length === 0)
+}
+
+export type Combo = { items: OfferItem[]; isNew: boolean; accessory: OfferItem | null }
+
+// Cases to show with the accessory, each at the price of the two together. All
+// are in stock for the customer's phone: the new ones, or the latest when none
+// of the new ones fit it. Empty when nothing fits, or without the accessory in
+// stock. With no phone on record, any phone will do. A design relisted in Blanxer keeps its first date, so it isn't new again.
+export function comboCases(products: ListedProduct[], rows: StockRow[], items: { name: string; variant: string | null }[], phones: string[], now: Date): Combo {
+  const accessory = offerItems([COMBO_ACCESSORY], 0, rows, products.filter((product) => product.onSale), [])[0]
+  if (!accessory) return { items: [], isNew: false, accessory: null }
+  const isAccessory = (product: ListedProduct) => ACCESSORIES.includes(designName(product.name))
+  const accessoryCategories = new Set(products.filter(isAccessory).flatMap((product) => product.categories))
+  const cases = products.filter((product) => product.onSale && !isAccessory(product) && !product.categories.some((id) => accessoryCategories.has(id)))
+
+  const listed = new Map<string, number>()
+  for (const { name, listedAt } of products) {
+    const at = listedAt ? Date.parse(listedAt) : NaN
+    // With no date there is nothing to call new.
+    listed.set(designName(name), Math.min(listed.get(designName(name)) ?? Infinity, Number.isNaN(at) ? 0 : at))
+  }
+  const bought = new Set(items.map((item) => designName(item.name)))
+  const names = [...new Set(cases.map((product) => designName(product.name)))].filter((name) => !bought.has(name)).sort((a, b) => listed.get(b)! - listed.get(a)!)
+  const inStock = offerItems(names, 0, rows, cases, phones).filter((item) => phones.length === 0 || item.phone !== null)
+  const fresh = inStock.filter((item) => listed.get(item.name)! >= now.getTime() - NEW_CASE_DAYS * 24 * 60 * 60 * 1000)
+  const shown = (fresh.length > 0 ? fresh : inStock).slice(0, COMBO_CASES_SHOWN)
+  return {
+    isNew: fresh.length > 0,
+    accessory,
+    items: shown.map((item) => ({ ...item, price: item.price + accessory.price, offerPrice: offerPrice(item.price + accessory.price, COMBO_PERCENT), note: null })),
+  }
+}
+
+// What a code is for, as staff read it on Discount codes.
+export function codeCovers(template: string): string {
+  return template === 'eight_weeks' ? `${COMBO_PERCENT}% off a case with a ${COMBO_ACCESSORY}` : `${CASE_PERCENT}% off ${CASE_DESIGNS.join(' or ')}`
 }
 
 // A code goes with its order: once that is returned or cancelled, so is the code.

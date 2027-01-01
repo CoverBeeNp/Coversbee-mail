@@ -7,7 +7,7 @@ import { sendingPaused } from '@/lib/zoho/block'
 import { sendEmail } from '@/lib/zoho/client'
 import { renderComebackEmail } from '@/lib/zoho/templates'
 import { hasUnsubscribed } from './unsubscribed'
-import { COMEBACK_DAILY_LIMIT, COMEBACK_GAP_DAYS, COMEBACK_TEMPLATE, comebackProblem } from './comebackText'
+import { COMEBACK_DAILY_LIMIT, COMEBACK_GAP_DAYS, COMEBACK_TEMPLATE, COMEBACK_TEMPLATES, comebackProblem } from './comebackText'
 
 // Emails one past customer. Returns what went wrong, or null when it was sent.
 export async function sendComeback(customerId: string, subject: string, message: string): Promise<string | null> {
@@ -24,7 +24,7 @@ export async function sendComeback(customerId: string, subject: string, message:
   const since = new Date(now.getTime() - COMEBACK_GAP_DAYS * 24 * 60 * 60 * 1000).toISOString()
   const [customer, recent] = await Promise.all([
     supabase.from('customers').select('id, name, email, subscribed_to_marketing').eq('id', customerId).maybeSingle(),
-    supabase.from('email_log').select('customer_id, sent_at').eq('template_used', COMEBACK_TEMPLATE).eq('status', 'sent').gte('sent_at', since),
+    supabase.from('email_log').select('customer_id, sent_at').in('template_used', COMEBACK_TEMPLATES).eq('status', 'sent').gte('sent_at', since),
   ])
   if (customer.error || recent.error) return `Couldn't check this customer: ${(customer.error ?? recent.error)!.message}`
   if (!customer.data?.email) return 'This customer has no email address.'
