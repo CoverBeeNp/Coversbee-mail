@@ -60,7 +60,7 @@ npm run build                         # production build
 
 **Say the rule.** A page whose figures rest on a rule (days, weeks, thresholds) has `PageNotes` (`app/(staff)/PageNotes.tsx`) beside its title, an icon that opens them. Put the constant or the saved setting in the sentence, not a typed number.
 
-**Boost advice.** `lib/ads/runningBoosts.ts` (stop or keep) and `lib/ads/boostNext.ts` (what to boost, and to whom) count back from today, not from the page's dates. A running boost is compared with the average boost, never with its own first days: replayed over past boosts, only the first predicted later costs. Replay any new rule the same way before shipping it.
+**Boost advice.** `lib/ads/runningBoosts.ts` (stop or keep) and `lib/ads/boostNext.ts` (what to boost, and to whom) count back from today, not from the page's dates. Which boosts are running comes from Meta (`lib/ads/loadRunningAds.ts`), never from spend: an ad must be active and its end time not passed, because Meta keeps ended ads active. A running boost is compared with the average boost, never with its own first days: replayed over past boosts, only the first predicted later costs. Replay any new rule the same way before shipping it.
 
 **Phones and places.** Blanxer's phone names are typed by hand, so read them with `phonesOf` (`lib/restock/phones.ts`); one case can fit several phones, so never add phones up. Delivery places go to districts through `districtOf` (`lib/geo/places.ts`); add new towns there. `lib/geo/nepalDistricts.ts` is generated from a map with Nepal's official boundary: don't swap in one without Limpiyadhura.
 

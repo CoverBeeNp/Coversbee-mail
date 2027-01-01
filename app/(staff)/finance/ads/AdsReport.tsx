@@ -16,7 +16,8 @@ import {
 } from '@/lib/ads/adInsights'
 import { AGE_SHARE, CLEAR_DIFFERENCE, MIN_CONVERSATIONS, audienceByDesign, type AudienceRow } from '@/lib/ads/audience'
 import { COSTLY, MIN_SOLD, MIN_STOCK, REST_DAYS, SALES_DAYS, type BoostIdea } from '@/lib/ads/boostNext'
-import { AVERAGE_DAYS, JUDGE_AFTER_DAYS, TOO_DEAR, type runningBoosts } from '@/lib/ads/runningBoosts'
+import { RUNNING_MAX_AGE_MINUTES } from '@/lib/ads/loadRunningAds'
+import { AVERAGE_DAYS, JUDGE_AFTER_DAYS, TOO_DEAR } from '@/lib/ads/runningBoosts'
 import { unitsByDesign, type DesignLine } from '@/lib/ads/designSales'
 import { CHART } from '@/lib/chartTheme'
 import { REFRESH_DAYS } from '@/lib/meta/syncAds'
@@ -29,7 +30,7 @@ import { StatTile } from '../../StatTile'
 import { DateRangeFilter } from '../DateRangeFilter'
 import { AdCostChart, AdTrendCharts } from './AdTrendCharts'
 import { BoostNext } from './BoostNext'
-import { RunningBoosts } from './RunningBoosts'
+import { RunningBoosts, type RunningNow } from './RunningBoosts'
 import { SpendScatter, type ScatterPoint } from './SpendScatter'
 import { BoostTable } from './BoostTable'
 import { AudienceSection, type UnmatchedBoost } from './AudienceSection'
@@ -64,7 +65,8 @@ export function AdsReport({
   lines?: DesignLine[] | null
   // What to boost next. Null if its orders, stock or captions couldn't be read.
   ideas?: BoostIdea[] | null
-  running?: ReturnType<typeof runningBoosts> | null
+  // Null when Meta isn't connected.
+  running?: RunningNow | null
   from?: string
   to?: string
 }) {
@@ -116,9 +118,12 @@ export function AdsReport({
       <DateRangeFilter from={from} to={to} basePath="/finance/ads" />
 
       {totals.adSpend === 0 && totals.orders === 0 ? (
-        <div className="card">
-          <p className="text-sm text-muted">No ad spend or orders {hasFilter ? 'in this range' : 'yet'}.</p>
-        </div>
+        <>
+          <div className="card">
+            <p className="text-sm text-muted">No ad spend or orders {hasFilter ? 'in this range' : 'yet'}.</p>
+          </div>
+          {running && <RunningBoosts running={running} designs={designNames} />}
+        </>
       ) : (
         <>
           <Headline totals={totals} />
@@ -130,8 +135,8 @@ export function AdsReport({
             {trend.length > 0 && <AdCostChart data={months.length >= 3 ? months : trend} unit={months.length >= 3 ? 'month' : unit} />}
             <SpendWeeks comparison={comparison} scatter={scatter} />
           </div>
-          {running && running.boosts.length > 0 && <RunningBoosts {...running} designs={designNames} />}
-          {ideas && ideas.length > 0 && <BoostNext ideas={ideas} />}
+          {running && <RunningBoosts running={running} designs={designNames} hasIdeas={Boolean(ideas?.length)} />}
+          {ideas && ideas.length > 0 && <div id="boost-next" className="scroll-mt-6"><BoostNext ideas={ideas} /></div>}
           <BoostTable
             boosts={boosts}
             designs={designNames}
@@ -286,12 +291,13 @@ function Notes() {
     <PageNotes
       notes={[
         `Ad figures come from Meta about every 6 hours, and each time the last ${REFRESH_DAYS} days are read again because Meta can revise them. Ad spend stays in US dollars.`,
-        <>Conversations are messages Meta links to a boost within 7 days of someone seeing it. &ldquo;Orders Meta counts&rdquo; is Meta&apos;s own estimate and isn&apos;t matched to Blanxer orders.</>,
+        "Conversations are messages Meta links to a boost within 7 days of someone seeing it. “Orders Meta counts” is Meta's own estimate and isn't matched to Blanxer orders.",
         `Sales are orders less delivery charges, without cancelled or returned ones. Sales per $1 uses all of them, from ads or not.`,
         `Ranges of up to ${DAILY_TREND_MAX_DAYS} days are shown by day, longer ones by week.`,
         'Higher and lower spend weeks are split at the middle week, counting only full weeks with ads.',
         `Who to target is suggested only from ${MIN_CONVERSATIONS} conversations, and when one side costs at least ${Math.round(CLEAR_DIFFERENCE * 100)}% less.`,
         `A boost's design is read from its caption, among designs with at least ${MIN_UNITS} sold.`,
+        `Boosts running now lists the boosts Meta has on and whose end hasn't passed, whatever dates are picked. Meta is asked at most every ${RUNNING_MAX_AGE_MINUTES} minutes. A boost that just started has no figures until the next sync.`,
         'Each running boost opens to its days, with the ad cost of a conversation and of an order. Those orders are the ones Meta counts, so one day can show none and still have sold.',
         `Time to stop shows when a running boost's conversations cost at least ${TOO_DEAR} times the last ${AVERAGE_DAYS} days' average, after ${JUDGE_AFTER_DAYS} counted days and enough spend to tell. The newest day is left out because Meta is still counting it. In this store's past boosts, one that starts dear stays dear.`,
         `What to boost next always counts back from today, not the dates picked. A design is ready with at least ${MIN_SOLD} sold in ${SALES_DAYS} days, at least ${MIN_STOCK} in stock, and no boost in the last ${REST_DAYS} days. Designs come in order of profit on each one.`,

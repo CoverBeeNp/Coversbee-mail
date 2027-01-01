@@ -5,7 +5,7 @@ import { useId, useRef } from 'react'
 // The rules behind a page's figures, opened from the icon beside its title and
 // said the same way everywhere. Pass numbers from the code or the database, so
 // the words can't drift from the sums.
-export function PageNotes({ notes }: { notes: React.ReactNode[] }) {
+export function PageNotes({ notes }: { notes: string[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const close = () => dialogRef.current?.close()

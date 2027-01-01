@@ -242,7 +242,7 @@ export type BoostSummary = {
 }
 
 // Boosted posts are named after their caption, e.g. "Instagram post: Driven by…".
-function boostName(name: string | null, adId: string): string {
+export function boostName(name: string | null, adId: string): string {
   const cleaned = (name ?? '').replace(/^Instagram post:\s*/i, '').trim()
   return cleaned || `Ad ${adId}`
 }

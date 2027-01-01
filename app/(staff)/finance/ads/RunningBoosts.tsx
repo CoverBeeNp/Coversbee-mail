@@ -3,26 +3,46 @@
 import { Fragment, useState } from 'react'
 import type { RunningBoost } from '@/lib/ads/runningBoosts'
 import { ratio } from '@/lib/ads/adInsights'
-import { formatCount, formatDate, formatUsd } from '@/lib/format'
+import { formatCount, formatDate, formatNepalTime, formatUsd } from '@/lib/format'
 import { ChartCard } from '../../charts/parts'
 
 const SIGN: Record<RunningBoost['sign'], { text: string; className: string }> = {
   stop: { text: 'Time to stop', className: 'font-semibold text-negative' },
   keep: { text: 'Keep running', className: 'text-ink' },
   early: { text: 'Too early to say', className: 'text-muted' },
+  new: { text: 'No figures yet', className: 'text-muted' },
 }
 
-function takeaway(boosts: RunningBoost[], average: number): string {
+// What the report needs to show this card. 'unreachable' when Meta didn't answer.
+export type RunningNow = { boosts: RunningBoost[]; average: number | null; checkedAt: string; today: string } | 'unreachable'
+
+function takeaway(boosts: RunningBoost[], average: number | null, checkedAt: string): string {
+  const count = `${boosts.length === 1 ? '1 boost is' : `${formatCount(boosts.length)} boosts are`} on, checked with Meta on ${formatNepalTime(checkedAt)}.`
   const stop = boosts.filter((boost) => boost.sign === 'stop')
-  const usual = `the usual ${formatUsd(average)} a conversation`
-  if (stop.length === 0) return `None costs clearly more than ${usual}.`
-  return `${stop.length === 1 ? '1 boost costs' : `${formatCount(stop.length)} boosts cost`} clearly more than ${usual}. Put that money into a new boost instead.`
+  const judged = boosts.some((boost) => boost.sign === 'keep')
+  const usual = average === null ? '' : `the usual ${formatUsd(average)} a conversation`
+  const cost = stop.length > 0
+    ? ` ${stop.length === 1 ? '1 costs' : `${formatCount(stop.length)} cost`} clearly more than ${usual}. Put that money into a new boost instead.`
+    : judged ? ` None costs clearly more than ${usual}.` : ''
+  return `${count}${cost}${boosts.some((boost) => boost.days.length > 0) ? ' Press a boost to see each day.' : ''}`
 }
 
-export function RunningBoosts({ boosts, average, designs }: { boosts: RunningBoost[]; average: number | null; designs: Record<string, string | null> | null }) {
+function endsIn(lastDay: string, today: string): string {
+  const days = Math.round((Date.parse(lastDay) - Date.parse(today)) / 86_400_000)
+  return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
+}
+
+export function RunningBoosts({ running, designs, hasIdeas = false }: { running: RunningNow; designs: Record<string, string | null> | null; hasIdeas?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
+  if (running === 'unreachable') {
+    return <ChartCard title="Boosts running now"><p className="text-sm text-muted">Couldn&apos;t check with Meta which boosts are on. Reload the page to try again.</p></ChartCard>
+  }
+  const { boosts, average, checkedAt, today } = running
+  if (boosts.length === 0) {
+    return <ChartCard title="Boosts running now"><p className="text-sm text-muted">No boosts are running, checked with Meta on {formatNepalTime(checkedAt)}.{hasIdeas && <> <a href="#boost-next" className="text-link">See what to boost next</a></>}</p></ChartCard>
+  }
   return (
-    <ChartCard title="Boosts running now" takeaway={average !== null && `${takeaway(boosts, average)} Press a boost to see each day.`}>
+    <ChartCard title="Boosts running now" takeaway={takeaway(boosts, average, checkedAt)}>
       <div className="table-shell">
         <table>
           <thead>
@@ -30,6 +50,7 @@ export function RunningBoosts({ boosts, average, designs }: { boosts: RunningBoo
               <th>Post</th>
               {designs && <th className="max-xl:hidden">Design</th>}
               <th className="max-xl:hidden">Started</th>
+              <th className="max-xl:hidden">Ends</th>
               <th className="num max-xl:hidden">Spend</th>
               <th className="num max-xl:hidden">Per conversation</th>
               <th className="num max-xl:hidden">Per order</th>
@@ -45,23 +66,31 @@ export function RunningBoosts({ boosts, average, designs }: { boosts: RunningBoo
                 <Fragment key={boost.adId}>
                   <tr>
                     <td className="max-w-32 text-ink md:max-w-xs" title={boost.name}>
-                      <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? panel : undefined} onClick={() => setOpen(isOpen ? null : boost.adId)} className="flex w-full cursor-pointer items-center gap-2 text-left underline-offset-2 hover:underline">
-                        <Chevron open={isOpen} />
-                        <span className="truncate">{boost.name}</span>
-                      </button>
-                      <span className="block pl-5 text-xs text-muted xl:hidden">Since {formatDate(boost.firstDay)}, {formatUsd(boost.spend)}</span>
+                      {boost.days.length === 0 ? (
+                        <span className="block truncate pl-5">{boost.name}</span>
+                      ) : (
+                        <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? panel : undefined} onClick={() => setOpen(isOpen ? null : boost.adId)} className="flex w-full cursor-pointer items-center gap-2 text-left underline-offset-2 hover:underline">
+                          <Chevron open={isOpen} />
+                          <span className="truncate">{boost.name}</span>
+                        </button>
+                      )}
+                      {boost.firstDay && <span className="block pl-5 text-xs text-muted xl:hidden">Since {formatDate(boost.firstDay)}{boost.days.length > 0 && `, ${formatUsd(boost.spend)}`}</span>}
+                      <span className="block pl-5 text-xs text-muted xl:hidden">{boost.lastDay ? `Ends ${endsIn(boost.lastDay, today)}` : 'No end date'}</span>
                     </td>
                     {designs && <td className="whitespace-nowrap text-ink-soft max-xl:hidden">{designs[boost.adId] ?? '—'}</td>}
-                    <td className="whitespace-nowrap text-ink-soft max-xl:hidden">{formatDate(boost.firstDay)}</td>
-                    <td className="num text-ink-soft max-xl:hidden">{formatUsd(boost.spend)}</td>
-                    <td className="num text-ink-soft max-xl:hidden"><Cost spend={boost.spend} count={boost.conversations} what="conversation" /></td>
-                    <td className="num text-ink-soft max-xl:hidden"><Cost spend={boost.spend} count={boost.orders} what="order" /></td>
+                    <td className="whitespace-nowrap text-ink-soft max-xl:hidden">{boost.firstDay ? formatDate(boost.firstDay) : '—'}</td>
+                    <td className="whitespace-nowrap text-ink-soft max-xl:hidden">
+                      {boost.lastDay ? <>{formatDate(boost.lastDay)}<span className="block text-xs text-muted">{endsIn(boost.lastDay, today)}</span></> : 'No end date'}
+                    </td>
+                    <td className="num text-ink-soft max-xl:hidden">{boost.days.length > 0 ? formatUsd(boost.spend) : '—'}</td>
+                    <td className="num text-ink-soft max-xl:hidden">{boost.days.length > 0 ? <Cost spend={boost.spend} count={boost.conversations} what="conversation" /> : '—'}</td>
+                    <td className="num text-ink-soft max-xl:hidden">{boost.days.length > 0 ? <Cost spend={boost.spend} count={boost.orders} what="order" /> : '—'}</td>
                     <td className="num text-ink-soft xl:hidden">{boost.costPerConversation === null ? '—' : formatUsd(boost.costPerConversation)}</td>
                     <td className={SIGN[boost.sign].className}>{SIGN[boost.sign].text}</td>
                   </tr>
                   {isOpen && (
                     <tr id={panel}>
-                      <td colSpan={designs ? 8 : 7} className="bg-paper max-md:p-0!"><Days boost={boost} /></td>
+                      <td colSpan={designs ? 9 : 8} className="bg-paper max-md:p-0!"><Days boost={boost} /></td>
                     </tr>
                   )}
                 </Fragment>
