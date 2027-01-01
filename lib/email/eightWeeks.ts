@@ -24,9 +24,12 @@ function keysOf(customerId: string | null, contact: Contact | null): string[] {
   return [customerId, email, phone].filter((key): key is string => Boolean(key))
 }
 
+// left: how many more may go out today, with the ones staff send.
+export type EightWeeks = { orders: OrderRow[]; left: number }
+
 // Delivered orders placed 8 weeks ago whose customer hasn't ordered since, in
 // any state. Only ones that reach 8 weeks after the email was turned on.
-export async function dueEightWeeks(supabase: SupabaseClient, onSince: string, now: Date): Promise<OrderRow[]> {
+export async function dueEightWeeks(supabase: SupabaseClient, onSince: string, now: Date): Promise<EightWeeks> {
   const age = COMEBACK_WEEKS * 7 * DAY_MS
   const from = new Date(Math.max(Date.parse(onSince), now.getTime() - LATE_DAYS * DAY_MS) - age).toISOString()
   const until = new Date(now.getTime() - age).toISOString()
@@ -42,7 +45,7 @@ export async function dueEightWeeks(supabase: SupabaseClient, onSince: string, n
     .limit(200)
   if (error) throw new Error(`Couldn't read who ordered ${COMEBACK_WEEKS} weeks ago: ${error.message}`)
   const orders = (data as unknown as (OrderRow & { created_at: string; customers: Contact })[]).filter((order) => order.customers.email?.trim())
-  if (orders.length === 0) return []
+  if (orders.length === 0) return { orders: [], left: 0 }
 
   const since = new Date(now.getTime() - COMEBACK_GAP_DAYS * DAY_MS).toISOString()
   const [later, taken, recent] = await Promise.all([
@@ -59,15 +62,16 @@ export async function dueEightWeeks(supabase: SupabaseClient, onSince: string, n
   const today = nepalToday(now)
   const left = COMEBACK_DAILY_LIMIT - recent.data.filter((row) => nepalToday(new Date(row.sent_at)) === today).length
 
+  if (left <= 0) return { orders: [], left: 0 }
+
   const due: OrderRow[] = []
   for (const order of orders) {
-    if (due.length >= left) break
     if (done.has(order.id) || emailed.has(order.customer_id)) continue
     if (keysOf(order.customer_id, order.customers).some((key) => (lastOrder.get(key) ?? 0) > Date.parse(order.created_at))) continue
     if (await hasUnsubscribed(supabase, order.customers.email)) continue
     due.push(order)
   }
-  return due
+  return { orders: due, left }
 }
 
 // The phone the customer last bought for, from older orders when the latest had

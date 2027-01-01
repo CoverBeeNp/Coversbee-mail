@@ -33,14 +33,18 @@ export async function loadOfferStock(supabase: SupabaseClient, now: Date): Promi
 
 export type ComboStock = { products: ListedProduct[]; rows: StockRow[] }
 
+// Blanxer is read every 15 minutes. Older stock than this can't be promised.
+const STOCK_MAX_AGE_MS = 6 * 60 * 60 * 1000
+
 // Every product ever listed, for its first date, and today's stock of those on sale.
-export async function loadComboStock(supabase: SupabaseClient): Promise<ComboStock> {
+export async function loadComboStock(supabase: SupabaseClient, now: Date): Promise<ComboStock> {
   type Listing = { blanxer_product_id: string; name: string | null; fetched_at: string; slug: string | null; image: string | null; created_at: string | null; status: string | null; categories: string[] | null }
   const [listings, rows] = await Promise.all([
     fetchAllRows<Listing>(supabase, 'raw_blanxer_products', 'blanxer_product_id, name, fetched_at, slug:payload->>slug, image:payload->image_urls->>0, created_at:payload->>created_at, status:payload->>status, categories:payload->categories', 'blanxer_product_id', null),
     fetchAllRows<StockRow & { product_id: string }>(supabase, 'restock_suggestions', 'product_id, product_name, option_name, price, stock', 'variant_id', null),
   ])
   const lastRead = Math.max(...listings.map((row) => Date.parse(row.fetched_at)))
+  if (now.getTime() - lastRead > STOCK_MAX_AGE_MS) throw new Error('The stock from Blanxer is hours old, so no case can be suggested')
   const onSale = new Set(listings.filter((row) => row.status === 'Active' && Date.parse(row.fetched_at) === lastRead).map((row) => row.blanxer_product_id))
   return {
     products: listings.map((row) => ({ name: row.name ?? '', slug: row.slug, image: row.image, listedAt: row.created_at, onSale: onSale.has(row.blanxer_product_id), categories: Array.isArray(row.categories) ? row.categories : [] })),

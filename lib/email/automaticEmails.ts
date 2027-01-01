@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { OrderItem } from '@/lib/types'
 import { MISSING_TABLE, claimOffer, itemsToOffer, loadComboStock, loadOfferStock } from '@/lib/offers/orderOffer'
-import { OFFER_TEMPLATES, comboCases, type OfferTemplate } from '@/lib/offers/offers'
+import { OFFER_TEMPLATES, comboCases, type Combo, type OfferTemplate } from '@/lib/offers/offers'
 import { hasUnsubscribed } from '@/lib/customers/unsubscribed'
 import { isZohoBlock, sendingPaused } from '@/lib/zoho/block'
 import { getAccessToken, sendEmail } from '@/lib/zoho/client'
@@ -28,7 +28,9 @@ export function roomToSend(sentAt: string[], now: Date): number {
 type OrderTemplate = Exclude<OfferTemplate, 'eight_weeks'>
 const MAX_AGE_MS: Record<OrderTemplate, number> = { received: 12 * HOUR_MS, delivered: 72 * HOUR_MS }
 
-export type AutomaticResult = { sent: number; failed: number; paused: boolean }
+// errors: what went wrong before an email could be tried. Those orders wait for
+// the next run.
+export type AutomaticResult = { sent: number; failed: number; paused: boolean; errors: string[] }
 
 export type OrderRow = {
   id: string
@@ -74,7 +76,7 @@ export async function sendAutomaticEmails(
   options: { now: Date; deadline: number; wait?: (ms: number) => Promise<void> }
 ): Promise<AutomaticResult> {
   const { now, deadline, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = options
-  const result: AutomaticResult = { sent: 0, failed: 0, paused: false }
+  const result: AutomaticResult = { sent: 0, failed: 0, paused: false, errors: [] }
   const settings = await supabase.from('automatic_emails').select('template, on_since').not('on_since', 'is', null)
   if (settings.error) {
     if (MISSING_TABLE.includes(settings.error.code)) return result
@@ -92,27 +94,45 @@ export async function sendAutomaticEmails(
   // the come-back email.
   const rank = (row: { template: string }) => OFFER_TEMPLATES.indexOf(row.template as OfferTemplate)
   const on = [...settings.data].sort((a, b) => rank(a) - rank(b)) as { template: OfferTemplate; on_since: string }[]
-  const due = (template: OfferTemplate, onSince: string) => (template === 'eight_weeks' ? dueEightWeeks(supabase, onSince, now) : dueOrders(supabase, template, onSince, now))
-  const queue = (await Promise.all(on.map(async ({ template, on_since }) => (await due(template, on_since)).map((order) => ({ template, order }))))).flat()
+  // A problem with one kind of email must not hold up the others.
+  const orElse = async <T>(work: Promise<T>, fallback: T): Promise<T> => work.catch((err) => {
+    result.errors.push((err as Error).message)
+    return fallback
+  })
+  let comebacksLeft = 0
+  const due = async (template: OfferTemplate, onSince: string) => {
+    if (template !== 'eight_weeks') return dueOrders(supabase, template, onSince, now)
+    const { orders, left } = await dueEightWeeks(supabase, onSince, now)
+    comebacksLeft = left
+    return orders
+  }
+  const queue = (await Promise.all(on.map(async ({ template, on_since }) => (await orElse(due(template, on_since), [])).map((order) => ({ template, order }))))).flat()
   if (queue.length === 0) return result
 
-  const batch = queue.slice(0, room)
   // Fails here while Zoho is disconnected, before any order is claimed.
   await getAccessToken(supabase)
   const [stock, comboStock] = await Promise.all([
-    batch.some((row) => row.template !== 'eight_weeks') ? loadOfferStock(supabase, now) : { rows: [], pages: [], belowPrice: [] },
-    batch.some((row) => row.template === 'eight_weeks') ? loadComboStock(supabase) : { products: [], rows: [] },
+    queue.some((row) => row.template !== 'eight_weeks') ? orElse(loadOfferStock(supabase, now), null) : null,
+    queue.some((row) => row.template === 'eight_weeks') ? orElse(loadComboStock(supabase, now), null) : null,
   ])
-  for (const { template, order } of batch) {
-    if (Date.now() > deadline) break
+  // Goes past orders with nothing to send, so they don't take up the run.
+  for (const { template, order } of queue) {
+    if (Date.now() > deadline || result.sent + result.failed >= room) break
+    if (template === 'eight_weeks' ? !comboStock || comebacksLeft <= 0 : !stock) continue
     const bought = (order.parsed_items ?? []).map((item) => ({ name: item.name, variant: item.variant ?? null }))
-    const combo = comboCases(comboStock.products, comboStock.rows, bought, template === 'eight_weeks' ? await lastPhones(supabase, order.customer_id) : [], now)
-    // With nothing to offer there is nothing to say, so it waits for stock.
-    if (template === 'eight_weeks' && combo.items.length === 0) continue
-    if (result.sent + result.failed > 0) await wait(GAP_MS)
-    const items = template === 'eight_weeks' ? combo.items : !(await hasUnsubscribed(supabase, order.customers.email)) ? itemsToOffer(template, stock, order.parsed_items ?? []) : []
-    const claimed = await claimOffer(supabase, template, { id: order.id, customerId: order.customer_id }, items, now)
-    if (!claimed) continue
+    const prepare = async () => {
+      const combo: Combo | null = template === 'eight_weeks' ? comboCases(comboStock!.products, comboStock!.rows, bought, await lastPhones(supabase, order.customer_id), now) : null
+      // With nothing to offer there is nothing to say, so it waits for stock.
+      if (combo?.items.length === 0) return null
+      if (result.sent + result.failed > 0) await wait(GAP_MS)
+      const items = combo ? combo.items : template !== 'eight_weeks' && !(await hasUnsubscribed(supabase, order.customers.email)) ? itemsToOffer(template, stock!, order.parsed_items ?? []) : []
+      const claimed = await claimOffer(supabase, template, { id: order.id, customerId: order.customer_id }, items, now)
+      return claimed && { combo, items, claimed }
+    }
+    const ready = await orElse(prepare(), null)
+    if (!ready) continue
+    const { combo, items, claimed } = ready
+    if (combo) comebacksLeft--
 
     const log = { order_id: order.id, customer_id: order.customer_id, type: template === 'eight_weeks' ? 'marketing' : 'transactional', template_used: template }
     const details = {
@@ -126,12 +146,14 @@ export async function sendAutomaticEmails(
     }
     try {
       const { subject, html } =
-        template === 'eight_weeks' ? renderEightWeeksEmail({ customerName: order.customers.name, customerId: order.customer_id, offer: claimed, isNew: combo.isNew, accessory: combo.accessory })
+        combo ? renderEightWeeksEmail({ customerName: order.customers.name, customerId: order.customer_id, offer: claimed, isNew: combo.isNew, accessory: combo.accessory })
         : template === 'received' ? renderReceivedEmail(details, now)
         : renderTransactionalEmail('delivered', details)
       const { messageId } = await sendEmail(supabase, { to: order.customers.email, subject, htmlBody: html })
       result.sent++
-      await supabase.from('email_log').insert({ ...log, status: 'sent', zoho_message_id: messageId })
+      const { error } = await supabase.from('email_log').insert({ ...log, status: 'sent', zoho_message_id: messageId })
+      // It won't go out twice, since the order stays claimed.
+      if (error) result.errors.push(`An email was sent but not recorded: ${error.message}`)
     } catch (err) {
       const message = (err as Error).message
       result.failed++

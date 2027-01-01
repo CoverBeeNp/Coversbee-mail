@@ -14,7 +14,9 @@ export async function POST(request: NextRequest) {
   if (!isCronRequest(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   try {
     const result = await sendAutomaticEmails(createServiceClient(), { now: new Date(), deadline: Date.now() + TIME_BUDGET_MS })
-    return NextResponse.json({ ok: true, ...result })
+    // A failed answer also fails the GitHub run, which emails the repository's owner.
+    const ok = result.errors.length === 0
+    return NextResponse.json({ ok, ...result }, { status: ok ? 200 : 502 })
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 502 })
   }

@@ -44,7 +44,7 @@ export default async function EmailLogPage() {
     service.from('blanxer_sync_state').select('last_synced_at').eq('id', true).maybeSingle(),
     // Only for the sample emails, so a problem here must not hide the log.
     loadOfferStock(service, now).catch((): OfferStock => ({ rows: [], pages: [], belowPrice: [] })),
-    loadComboStock(service).catch((): ComboStock => ({ products: [], rows: [] })),
+    loadComboStock(service, now).catch((): ComboStock => ({ products: [], rows: [] })),
   ])
   const health = emailHealth(log, orders.flatMap((order): HealthOrder[] => (order.status ? [{ id: order.id, status: order.status, blanxer_status: order.blanxer_status, hasEmail: Boolean(order.customers?.email) }] : [])))
   const today = nepalToday(now)

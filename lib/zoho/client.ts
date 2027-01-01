@@ -3,6 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export class ZohoAuthError extends Error {}
 export class ZohoSendError extends Error {}
 
+// A hanging call must fail while there is time left to record it.
+const TIMEOUT_MS = 10_000
+
 export async function getAccessToken(supabase: SupabaseClient, renew = false): Promise<string> {
   const { data: row } = await supabase.from('zoho_oauth_state').select('access_token, expires_at').single()
 
@@ -16,7 +19,7 @@ export async function getAccessToken(supabase: SupabaseClient, renew = false): P
     client_secret: process.env.ZOHO_CLIENT_SECRET!,
     grant_type: 'refresh_token',
   })
-  const response = await fetch(`https://accounts.zoho.com/oauth/v2/token?${params}`, { method: 'POST' })
+  const response = await fetch(`https://accounts.zoho.com/oauth/v2/token?${params}`, { method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS) })
 
   if (!response.ok) {
     await supabase.from('system_status').update({ zoho_connected: false, last_error: 'Zoho token refresh failed', updated_at: new Date().toISOString() }).eq('id', true)
@@ -44,6 +47,7 @@ export async function sendEmail(
     `https://mail.zoho.com/api/accounts/${process.env.ZOHO_ACCOUNT_ID}/messages`,
     {
       method: 'POST',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         Authorization: `Zoho-oauthtoken ${token}`,
         'Content-Type': 'application/json',

@@ -27,6 +27,8 @@ import { TargetCard } from './TargetCard'
 
 export const metadata: Metadata = { title: 'Today' }
 
+const OFFERS_WAIT_MS = 2_000
+
 const FAILED_SENDS_DAYS = 30
 const OPEN_STATUSES: OrderStatus[] = ['received', 'dispatched', 'out_for_delivery']
 const OPEN_ORDERS_SHOWN = 10
@@ -109,7 +111,8 @@ export default async function TodayPage() {
       console.error((error as Error).message)
       return null
     }),
-    tryLoadOffers(now),
+    // Blanxer can take seconds to answer. Today opens without the reminder then.
+    Promise.race([tryLoadOffers(now), new Promise<null>((resolve) => setTimeout(resolve, OFFERS_WAIT_MS, null))]),
   ])
   const thisMonth = monthToDate(dailyRows, now)
   const pace = monthPace(dailyRows, nepalToday(now))

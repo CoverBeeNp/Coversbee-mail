@@ -74,7 +74,7 @@ describe('sendAutomaticEmails', () => {
   it('sends nothing while both emails are off', async () => {
     tables.automatic_emails.forEach((row) => (row.on_since = null))
     tables.orders = [order('a'), fresh('b')]
-    expect(await run()).toEqual({ sent: 0, failed: 0, paused: false })
+    expect(await run()).toEqual({ sent: 0, failed: 0, paused: false, errors: [] })
     expect(sendEmailMock).not.toHaveBeenCalled()
   })
 
@@ -120,8 +120,8 @@ describe('sendAutomaticEmails', () => {
   it('stops at a Zoho block, and stays stopped', async () => {
     tables.orders = [order('a'), order('b')]
     sendEmailMock.mockRejectedValue(new Error('550 5.4.6 Unusual sending activity detected'))
-    expect(await run()).toEqual({ sent: 0, failed: 1, paused: true })
-    expect(await run()).toEqual({ sent: 0, failed: 0, paused: true })
+    expect(await run()).toEqual({ sent: 0, failed: 1, paused: true, errors: [] })
+    expect(await run()).toEqual({ sent: 0, failed: 0, paused: true, errors: [] })
     expect(sendEmailMock).toHaveBeenCalledOnce()
   })
 
@@ -165,8 +165,8 @@ describe('the email after 8 weeks', () => {
   beforeEach(() => {
     tables.automatic_emails = [{ template: 'eight_weeks', on_since: before(48) }]
     tables.raw_blanxer_products = [
-      { blanxer_product_id: 'n', name: 'Test Case', fetched_at: before(1), created_at: before(200), status: 'Active', categories: ['cases'], slug: 'test-case', image: null },
-      { blanxer_product_id: 's', name: 'Sucker Pro', fetched_at: before(1), created_at: before(9000), status: 'Active', categories: ['extras'], slug: null, image: null },
+      { blanxer_product_id: 'n', name: 'Test Case', fetched_at: before(1), created_at: before(200), status: 'Active', categories: ['cases'], slug: 'test-case', image: null, payload: {} },
+      { blanxer_product_id: 's', name: 'Sucker Pro', fetched_at: before(1), created_at: before(9000), status: 'Active', categories: ['extras'], slug: null, image: null, payload: {} },
     ]
     tables.restock_suggestions = [
       { product_id: 'n', product_name: 'Test Case', option_name: 'Black/iPhone 15', price: 900, stock: 2 },
@@ -215,6 +215,22 @@ describe('the email after 8 weeks', () => {
     tables.orders = [old('a', { ...mine, parsed_items: [{ name: 'Lens Cloth', variant: null, qty: 1, unitPrice: 50, lineTotal: 50 }] }), order('first', { ...mine, created_at: weeks(20) })]
     await run()
     expect(sendEmailMock.mock.calls[0][1].htmlBody).toContain('for your iPhone 15')
+  })
+
+  it('gets past customers with no case for their phone', async () => {
+    const other = { parsed_items: [{ name: 'Silicon', variant: 'Samsung S23', qty: 1, unitPrice: 1, lineTotal: 1 }] }
+    tables.orders = [...Array.from({ length: 12 }, (_, i) => old(`s${i}`, other)), old('fits')]
+    expect(await run()).toMatchObject({ sent: 1 })
+    expect(recipients()).toEqual(['fits@example.com'])
+  })
+
+  it('does not hold up Delivered when its own stock cannot be read', async () => {
+    tables.automatic_emails.push({ template: 'delivered', on_since: before(48) })
+    tables.orders = [old('a'), order('b')]
+    tables.raw_blanxer_products.forEach((row) => (row.fetched_at = before(10)))
+    expect(await run()).toMatchObject({ sent: 1, errors: [expect.stringMatching(/hours old/)] })
+    expect(recipients()).toEqual(['b@example.com'])
+    expect(tables.order_offers).toHaveLength(1)
   })
 
   it('waits, without using up the order, while the Sucker Pro is out of stock', async () => {
