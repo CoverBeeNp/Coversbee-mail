@@ -44,8 +44,8 @@ function baseUrl(): string {
 }
 
 // The token goes in the Authorization header, never in a URL that might be logged.
-async function getJson(url: string, token: string): Promise<Record<string, unknown>> {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } })
+async function getJson(url: string, token: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal })
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
   if (!res.ok || body.error) {
     const error = (body.error ?? {}) as { message?: string; code?: number }
@@ -67,11 +67,11 @@ export async function getAdAccount(token: string, adAccountId: string): Promise<
 }
 
 // Follows Meta's pages from `url` until there are no more.
-async function getAllPages<T>(url: string, token: string): Promise<T[]> {
+async function getAllPages<T>(url: string, token: string, signal?: AbortSignal): Promise<T[]> {
   const rows: T[] = []
   let next: string | null = url
   while (next) {
-    const body = await getJson(next, token)
+    const body = await getJson(next, token, signal)
     if (Array.isArray(body.data)) rows.push(...(body.data as T[]))
     const paging = body.paging as { next?: string } | undefined
     next = typeof paging?.next === 'string' ? paging.next : null
@@ -140,4 +140,33 @@ export async function getAds(token: string, adAccountId: string): Promise<MetaAd
   const byId = new Map<string, MetaAd>()
   for (const ad of ads) if (typeof ad.id === 'string' && !byId.has(ad.id)) byId.set(ad.id, ad)
   return [...byId.values()]
+}
+
+// startsAt and endsAt are ISO times, null when Meta gives none.
+export type ActiveAd = { id: string; name: string | null; startsAt: string | null; endsAt: string | null }
+
+// Meta writes offsets without a colon ("-0600"), which not every parser takes.
+function isoTime(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const time = Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+  return Number.isNaN(time) ? null : new Date(time).toISOString()
+}
+
+// The ads Meta calls active. That alone doesn't mean running: an ad keeps the
+// status after its end time passes, so check endsAt too (isRunning in
+// lib/ads/runningBoosts.ts).
+export async function getActiveAds(token: string, adAccountId: string, signal?: AbortSignal): Promise<ActiveAd[]> {
+  const params = new URLSearchParams({
+    fields: 'id,name,effective_status,adset{start_time,end_time},campaign{stop_time}',
+    limit: '200',
+    filtering: JSON.stringify([{ field: 'effective_status', operator: 'IN', value: ['ACTIVE'] }]),
+  })
+  type Row = { id?: string; name?: string; effective_status?: string; adset?: { start_time?: string; end_time?: string }; campaign?: { stop_time?: string } }
+  const rows = await getAllPages<Row>(`${baseUrl()}/${adAccountPath(adAccountId)}/ads?${params}`, token, signal)
+  return rows.flatMap((row) => {
+    if (typeof row.id !== 'string' || row.effective_status !== 'ACTIVE') return []
+    // Whichever stops it first.
+    const ends = [isoTime(row.adset?.end_time), isoTime(row.campaign?.stop_time)].filter((time) => time !== null).sort()
+    return [{ id: row.id, name: row.name ?? null, startsAt: isoTime(row.adset?.start_time), endsAt: ends[0] ?? null }]
+  })
 }

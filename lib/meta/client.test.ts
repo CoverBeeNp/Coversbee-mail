@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { adAccountPath, getAdAccount, getAds, getDailyAdInsights, getDailyAudienceInsights, MetaApiError } from './client'
+import { adAccountPath, getActiveAds, getAdAccount, getAds, getDailyAdInsights, getDailyAudienceInsights, MetaApiError } from './client'
 
 const fetchMock = vi.fn()
 
@@ -78,5 +78,27 @@ describe('getAds', () => {
     expect(ads[0].creative?.body).toBe('Meet the Shield Case')
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('filtering')).toBeNull()
     expect(JSON.parse(new URL(fetchMock.mock.calls[1][0]).searchParams.get('filtering')!)[0].value).toEqual(['ARCHIVED', 'DELETED'])
+  })
+})
+
+describe('getActiveAds', () => {
+  it('asks for active ads and takes whichever end comes first', async () => {
+    fetchMock.mockResolvedValue(reply({ data: [
+      { id: '1', name: 'Post', effective_status: 'ACTIVE', adset: { start_time: '2027-01-01T00:00:00-0600', end_time: '2027-01-07T20:16:14-0600' }, campaign: { stop_time: '2027-01-06T00:00:00+0000' } },
+      { id: '2', effective_status: 'ACTIVE' },
+      { id: '3', effective_status: 'PAUSED' },
+    ] }))
+    expect(await getActiveAds('secret', '1')).toEqual([
+      { id: '1', name: 'Post', startsAt: '2027-01-01T06:00:00.000Z', endsAt: '2027-01-06T00:00:00.000Z' },
+      { id: '2', name: null, startsAt: null, endsAt: null },
+    ])
+    const url = new URL(fetchMock.mock.calls[0][0])
+    expect(url.pathname).toMatch(/\/act_1\/ads$/)
+    expect(JSON.parse(url.searchParams.get('filtering')!)).toEqual([{ field: 'effective_status', operator: 'IN', value: ['ACTIVE'] }])
+  })
+
+  it('throws when Meta refuses, so nobody reads it as none running', async () => {
+    fetchMock.mockResolvedValue(reply({ error: { message: 'Invalid token', code: 190 } }, 400))
+    await expect(getActiveAds('t', '1')).rejects.toBeInstanceOf(MetaApiError)
   })
 })
