@@ -12,6 +12,8 @@ export type Spend = {
   amountUsd: number | null
   note: string | null
   payBack: string | null
+  // Ids of its bills.
+  bills: string[]
 }
 
 export type SpendFilter = { category: string | null; paidBy: string | null; text: string }

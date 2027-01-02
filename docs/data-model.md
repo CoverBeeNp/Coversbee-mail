@@ -70,6 +70,7 @@ Reading `daily_metrics`:
 | `customers` | Customers matched by Blanxer id, then phone, then email |
 | `email_log` | Every email send attempt |
 | `expense_categories`, `expenses` | Expenses entered by hand, including ad spend |
+| `expense_bills` | Photos and PDFs of bills, one row a file: `expense_id`, `path` in the private storage bucket `bills`, `name` and `size_bytes`. Deleting an expense deletes its rows, and the app deletes the files |
 | `restock_settings` | One row: `lead_weeks` (3, by air; about 9 by road), `cover_weeks` (4) and `safety_weeks` (1). The page shows them but has no form: change them in the Supabase dashboard |
 | `expense_repayments` | Expenses someone else paid that the business pays back: `paid_on` is null while owed, then the day the money left the bank. `repay_to` is null when it goes to whoever paid |
 | `automatic_emails` | The emails the app can send by itself: `received`, `delivered` and `eight_weeks` (8 weeks after a customer's last order). `on_since` is null while one is off, and only later orders are emailed |
@@ -77,8 +78,9 @@ Reading `daily_metrics`:
 | `events` | The holidays and events on Events & offers: first and last day, `date_confirmed` (false until Hamro Patro has published the day), `skipped`, and `added_by_staff`. Offers aren't stored: they are read from Blanxer |
 | `sales_targets` | One row per month in which staff set the sales target on Today (`amount`, revenue without delivery). A month without one uses the latest before it, and 0 means no target |
 | `bank_balance` | One row: the balance staff last entered |
-| `month_reports` | The report made when a month is closed (`figures`, worked out by `lib/closing/monthReport.ts`), kept as it was that day. `close_month()` saves it with the month's costs, Daraz sales, statement and next target, all or nothing |
-| `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, locked when it was first saved and never recomputed. `lib/statements/ledger.ts` compares the change in balance with `daily_metrics`, leaving out expenses whose `paid_by` isn't Coversbee, except ads being paid back, which count as Coversbee's and come off the balance until paid. `closing_balance` is stored before they come off. `notes` holds what staff write on the report |
+| `month_reports` | The report made when a month is closed (`figures`, worked out by `lib/closing/monthReport.ts`), kept as it was until staff press Update figures. `close_month()` saves it with the month's costs, Daraz sales, statement and next target, all or nothing |
+| `monthly_statements` | One row a month: the bank balance staff type in for the month end (`closing_balance`, can be corrected) and that month's figures, which stay as saved until staff press Update figures (`update_month_figures()`). `lib/statements/ledger.ts` compares the change in balance with `daily_metrics`, leaving out expenses whose `paid_by` isn't Coversbee, except ads being paid back, which count as Coversbee's and come off the balance until paid. `closing_balance` is stored before they come off. `notes` holds what staff write on the report |
+| `month_versions` | Earlier versions of a month, one row each time its figures are updated: the `statement` and the report's `figures` (null without a report) as they were, with `saved_at` and `replaced_at` |
 | `blanxer_sync_state` | One row: when the last complete sync ran |
 | `zoho_oauth_state`, `system_status` | One row each: Zoho token and connection status |
 | `test_recipients` | Addresses allowed to receive test emails |

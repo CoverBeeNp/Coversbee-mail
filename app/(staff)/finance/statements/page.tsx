@@ -59,8 +59,9 @@ export default async function StatementsPage() {
                 'Type in the balance as it was on the last day of the month. A balance from a few days earlier puts those days in the wrong month. If the bank holds less than our data says, a missing expense is the usual cause.',
                 `A month matches when the bank and our data are within ${formatRupees(MATCH_WITHIN)}.`,
                 'Other reasons for a gap: money still with NCM or Fonepay that was left out of the balance, delivery charges, loan payments, or the owner putting money in or taking it out.',
-                'Closing a month saves its costs to Expenses and its report as it was that day. For ads it uses what Meta recorded, at the rate you give, unless ads are already in Expenses for the month.',
+                'Closing a month saves its costs to Expenses and its report as it was that day. For ads it uses what Meta recorded, at the rate you type for that month, unless ads are already in Expenses for the month.',
                 "Saving a month's balance also locks its statement, which keeps the figures as they were that day. Correcting the balance later changes only the balance.",
+                'When an expense or sale changes later, open the report and press Update figures. It shows the old and new figures first, and keeps the earlier version.',
                 'Months follow Nepal time, as on the Data page.',
               ]}
             />

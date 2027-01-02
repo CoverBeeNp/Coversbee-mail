@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answersProblem, buildMonthReport, newCosts, type MonthAnswers, type MonthFacts } from './monthReport'
+import { compareFigures } from './compareFigures'
+import { answersProblem, buildMonthReport, newCosts, readReport, rebuildReport, type MonthAnswers, type MonthFacts } from './monthReport'
 
 // A made-up month. Never put the store's real figures here: the repository is public.
 const facts: MonthFacts = {
@@ -66,5 +67,29 @@ describe('answersProblem', () => {
     expect(answersProblem({ ...answers, adsRate: 0 })).toMatch(/per dollar/)
     expect(answersProblem({ ...answers, darazItems: 0 })).toMatch(/Daraz/)
     expect(answersProblem({ ...answers, others: [{ what: '', categoryId: 'c', amount: 5, paidBy: '' }] })).toMatch(/what each/)
+  })
+})
+
+describe('rebuildReport', () => {
+  const closed = buildMonthReport(facts, { ...answers, courier: 20600 })
+  // The costs closing the month recorded, with the ads since corrected.
+  const since = (ads: number, usd: number | null = 40): MonthFacts => ({
+    ...facts, outside: 600, units: 61, darazEntered: true,
+    costs: [...facts.costs, { what: 'Meta', amount: ads, amountUsd: usd, paidBy: 'Asha', isAd: true, isCancelled: false, paidBack: false }, { what: 'Operator salary', amount: 8000, paidBy: 'Coversbee', isAd: false, isCancelled: false, paidBack: false }],
+  })
+  const totals = { revenue: 50600, expenses: 1, profit: 2 }
+  const changes = (after: MonthFacts) => compareFigures({ statement: totals, report: closed }, { statement: totals, report: rebuildReport(after, closed) })
+
+  it('gives the same figures when nothing has changed', () => {
+    expect(changes(since(6000))).toEqual([])
+    expect(rebuildReport(since(6000), closed)).toMatchObject({ bank: { gap: 0, courier: 20600, unpaid: 8000 }, running: { adsUsd: 40, adsRate: 150, packagingPerItem: 20 }, nextTarget: 60000, notes: 'Good month' })
+  })
+  it('takes in a corrected expense, and the rate from its dollars', () => {
+    expect(changes(since(5800))).toEqual([{ label: 'Ads', before: 6000, after: 5800 }, { label: 'Profit after product cost, ads and packaging', before: 28380, after: 28580 }])
+    expect(rebuildReport(since(5800), closed).running).toMatchObject({ adsUsd: 40, adsRate: 145 })
+    expect(rebuildReport(since(5800, null), closed).running).toMatchObject({ adsUsd: null, adsRate: null })
+  })
+  it('reads a report saved when what is owed was only a total', () => {
+    expect(readReport({ ...closed, bank: { ...closed.bank, owed: 500, adsOwed: undefined } }).bank).toMatchObject({ owed: [{ name: 'whoever paid', amount: 500 }], adsOwed: [] })
   })
 })

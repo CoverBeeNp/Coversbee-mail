@@ -9,13 +9,19 @@ import { PACKAGING_PER_ITEM, type MonthFacts, type MonthReport } from './monthRe
 
 type ExpenseRow = { id: string; amount: number; amount_usd: number | null; expense_date: string; paid_by: string | null; paid_to: string | null; note: string | null; category: { name: string } | null }
 
-export type ClosingStart = { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string }
+export type ClosingStart = { facts: MonthFacts; lastRate: number | null; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string }
 
 const SALARY = 'Salary & Wages'
-const FALLBACK_RATE = 152
 const MISSING_TABLE = ['42P01', 'PGRST205']
 
 export const darazOrderNumber = (month: string) => `DARAZ-${month}`
+
+// Who was paid and for what, once when both say the same.
+function costName(e: ExpenseRow): string {
+  const paidTo = e.paid_to?.trim() || e.category?.name || 'Expense'
+  const note = e.note?.trim()
+  return note && normalizeKey(note) !== normalizeKey(paidTo) ? `${paidTo}: ${note}` : paidTo
+}
 
 // What the app knows about a month, and what to fill the form with. Service
 // role: call only after requireUser().
@@ -75,7 +81,7 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
       productCost: items.reduce((sum, l) => sum + Number(l.line_cost ?? 0), 0),
       unitsWithoutCost: count(items.filter((l) => l.line_cost === null)),
       metaSpend: Math.round(ads.filter((a) => inMonth(a.day)).reduce((sum, a) => sum + Number(a.spend ?? 0), 0) * 100) / 100,
-      costs: costs.map((e) => ({ what: [e.paid_to?.trim() || e.category?.name || 'Expense', e.note?.trim()].filter(Boolean).join(': '), amount: Number(e.amount), paidBy: e.paid_by, isAd: isAdCost(e), paidBack: isAdCost(e) && marked.has(e.id) && !isBusinessPayer(e.paid_by), isCancelled: e.category?.name === 'Courier & Logistics' && /cancel/i.test(e.note ?? '') })),
+      costs: costs.map((e) => ({ what: costName(e), amount: Number(e.amount), amountUsd: e.amount_usd === null ? null : Number(e.amount_usd), paidBy: e.paid_by, isAd: isAdCost(e), paidBack: isAdCost(e) && marked.has(e.id) && !isBusinessPayer(e.paid_by), isCancelled: e.category?.name === 'Courier & Logistics' && /cancel/i.test(e.note ?? '') })),
       paidBack: timing.paidBack.get(month) ?? 0,
       adsOwed: timing.adsOwedAt(month),
       owed: timing.owed,
@@ -85,7 +91,8 @@ export async function loadClosingStart(supabase: SupabaseClient, month: string):
       target: Number(target.data?.amount ?? 0) || null,
       darazEntered: mine.some((o) => o.order_number === darazOrderNumber(month)),
     },
-    rate: lastDollar ? Math.round((Number(lastDollar.amount) / Number(lastDollar.amount_usd)) * 100) / 100 : FALLBACK_RATE,
+    // Only a hint: the rate changes, so staff type each month's own.
+    lastRate: lastDollar ? Math.round((Number(lastDollar.amount) / Number(lastDollar.amount_usd)) * 100) / 100 : null,
     // Offered only when this month has none yet.
     salary: lastSalary && !costs.some((e) => e.category?.name === SALARY) ? Number(lastSalary.amount) : 0,
     adsPaidBy: lastAd?.paid_by?.trim() ?? '',

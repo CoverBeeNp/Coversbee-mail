@@ -69,8 +69,8 @@ export function ExpensesBoard({ rows, thisMonth }: { rows: Spend[]; thisMonth: s
   }
   const pickedName = [category, paidBy && `paid by ${paidBy}`, text.trim() && `"${text.trim()}"`].filter(Boolean).join(', ')
   const csv = toCsv(
-    ['Date', 'Payment to', 'Payment by', 'Category', 'Amount (Rs)', 'Amount ($)', 'Description', 'Pay back'],
-    listed.map((row) => [row.date, row.paidTo ?? '', row.paidBy ?? '', row.category, row.amount, row.amountUsd ?? '', row.note ?? '', row.payBack ?? ''])
+    ['Date', 'Payment to', 'Payment by', 'Category', 'Amount (Rs)', 'Amount ($)', 'Description', 'Pay back', 'Bills'],
+    listed.map((row) => [row.date, row.paidTo ?? '', row.paidBy ?? '', row.category, row.amount, row.amountUsd ?? '', row.note ?? '', row.payBack ?? '', row.bills.length])
   )
 
   return (
@@ -182,6 +182,11 @@ export function ExpensesBoard({ rows, thisMonth }: { rows: Spend[]; thisMonth: s
 
 function EntryRow({ row }: { row: Spend }) {
   const payBack = row.payBack && <span className={row.payBack.startsWith('To pay back') ? 'badge-gold mt-1' : 'mt-0.5 block text-xs text-muted'}>{row.payBack}</span>
+  const bills = row.bills.length > 0 && (
+    <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
+      {row.bills.map((id, i) => <a key={id} href={`/api/bills/${id}`} target="_blank" rel="noreferrer" className="text-link" aria-label={`Open bill ${i + 1} for ${row.paidTo ?? 'expense'}, ${formatPeriod(row.date)}`}>{row.bills.length > 1 ? `Bill ${i + 1}` : 'Bill'}</a>)}
+    </span>
+  )
   const actions = (
     <span className="flex gap-4 whitespace-nowrap md:justify-end">
       <Link href={`/finance/expenses/${row.id}/edit`} className="text-link" aria-label={`Edit ${row.paidTo ?? 'expense'}, ${formatPeriod(row.date)}`}>Edit</Link>
@@ -194,6 +199,7 @@ function EntryRow({ row }: { row: Spend }) {
       <td className="[overflow-wrap:anywhere] max-md:w-full">
         <span className="font-medium text-ink">{row.paidTo || row.category}</span>
         {row.note && <span className="block text-xs text-muted">{row.note}</span>}
+        {bills}
         <span className="mt-0.5 block text-xs text-muted md:hidden">{formatPeriod(row.date)}, {row.category}{row.paidBy && `, by ${row.paidBy}`}</span>
         <span className="block md:hidden">{payBack}</span>
         <span className="mt-1.5 block md:hidden">{actions}</span>

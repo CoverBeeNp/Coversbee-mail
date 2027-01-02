@@ -6,10 +6,10 @@ import { expireReports } from '@/lib/reports/cacheTags'
 import { nepalToday } from '@/lib/nepalTime'
 import { buildStatement } from '@/lib/statements/buildStatement'
 import { lastDayOf, nextMonthKey } from '@/lib/statements/monthKey'
-import { sumOwed, type Owed } from '@/lib/statements/paidBy'
+import { sumOwed } from '@/lib/statements/paidBy'
 import type { Json } from '@/lib/database.types'
 import { darazOrderNumber, loadClosingStart } from './loadFacts'
-import { answersProblem, buildMonthReport, newCosts, type MonthAnswers, type MonthReport, type NewCost } from './monthReport'
+import { answersProblem, buildMonthReport, newCosts, readReport, type MonthAnswers, type MonthReport, type NewCost } from './monthReport'
 
 const MISSING = ['42P01', '42883', 'PGRST202', 'PGRST205']
 const CATEGORY: Record<Exclude<NewCost['kind'], 'other'>, string> = {
@@ -27,12 +27,7 @@ export async function getMonthReport(month: string): Promise<{ report: MonthRepo
     throw new Error(`Failed to load the report: ${error.message}`)
   }
   if (!data) return null
-  const report = data.figures as unknown as MonthReport
-  // Reports saved before who is owed was kept hold only the total.
-  const owed = report.bank.owed as Owed[] | number
-  report.bank.adsOwed ??= []
-  if (typeof owed === 'number') report.bank.owed = owed > 0 ? [{ name: 'whoever paid', amount: owed }] : []
-  return { report, closedAt: data.closed_at }
+  return { report: readReport(data.figures), closedAt: data.closed_at }
 }
 
 export async function listClosedMonths(): Promise<string[]> {

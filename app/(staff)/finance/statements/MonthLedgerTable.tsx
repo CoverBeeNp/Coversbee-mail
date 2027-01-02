@@ -89,7 +89,7 @@ function LedgerRow({ row, widest, closed, closeNext, onEdit }: { row: LedgerMont
     <tr>
       <td className="text-ink">
         {name}
-        {row.outOfDate && <span className="block text-xs text-muted">Figures changed since the statement was locked</span>}
+        {row.outOfDate && <Link className="text-link block text-xs" href={`/finance/statements/${row.month}`}>Figures changed since. Update them</Link>}
         <span className="mt-0.5 block text-xs text-muted md:hidden">Our data <span className="whitespace-nowrap">{money(row.dataLeft)}</span></span>
         {row.change !== null && <span className="block text-xs text-muted md:hidden">Bank changed <span className="whitespace-nowrap">{money(row.change)}</span></span>}
         <span className="mt-1 block md:hidden">{actions}</span>

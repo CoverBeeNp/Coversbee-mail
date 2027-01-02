@@ -2,6 +2,7 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/requireUser'
+import { deleteBillFiles } from './billStorage'
 import { expireReports } from '@/lib/reports/cacheTags'
 
 export type Expense = {
@@ -91,7 +92,10 @@ export async function updateExpense(id: string, input: ExpenseInput): Promise<Ex
 export async function deleteExpense(id: string): Promise<void> {
   await requireUser()
   const supabase = createServiceClient()
+  // Its rows go with the expense, so the paths are read first.
+  const { data: bills } = await supabase.from('expense_bills').select('path').eq('expense_id', id)
   const { error } = await supabase.from('expenses').delete().eq('id', id)
   if (error) throw error
+  await deleteBillFiles(supabase, (bills ?? []).map((bill) => bill.path))
   expireReports('expenses')
 }

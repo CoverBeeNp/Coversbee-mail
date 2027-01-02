@@ -36,10 +36,10 @@ function Part({ title, about, children }: { title: string; about?: React.ReactNo
   )
 }
 
-export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, people, notes, categories, ended }: { facts: MonthFacts; rate: number; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string; categories: Category[]; ended: boolean }) {
+export function CloseMonthForm({ facts, lastRate, salary, adsPaidBy, packaging, people, notes, categories, ended }: { facts: MonthFacts; lastRate: number | null; salary: number; adsPaidBy: string; packaging: number; people: string[]; notes: string; categories: Category[]; ended: boolean }) {
   const router = useRouter()
   const [form, setForm] = useState({
-    daraz: '', darazItems: '', adsUsd: start(facts.metaSpend), adsRate: String(rate), adsPaidBy, salary: start(salary), cancelledDelivery: '',
+    daraz: '', darazItems: '', adsUsd: start(facts.metaSpend), adsRate: '', adsPaidBy, salary: start(salary), cancelledDelivery: '',
     packagingPerItem: String(packaging), bank: '', courier: '', unpaid: '', nextTarget: '', notes,
   })
   const [adsOwed, setAdsOwed] = useState(false)
@@ -104,7 +104,7 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, peop
             <>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Spent ($)" value={form.adsUsd} onChange={set('adsUsd')} />
-                <Field label="Rupees per dollar" value={form.adsRate} onChange={set('adsRate')} />
+                <Field label="Rupees per dollar" hint={`The rate paid for ${name}${lastRate ? `. Last used: ${lastRate}` : ''}`} value={form.adsRate} onChange={set('adsRate')} />
               </div>
               <label className="block text-sm font-medium text-ink">
                 Paid by
@@ -113,7 +113,7 @@ export function CloseMonthForm({ facts, rate, salary, adsPaidBy, packaging, peop
               {!isBusinessPayer(form.adsPaidBy) && (
                 <RepaidTo payer={form.adsPaidBy} people={people} owed={adsOwed} onOwed={setAdsOwed} value={adsRepayTo} onChange={setAdsRepayTo} />
               )}
-              <p className="text-sm text-ink-soft">Records {rupees(answers.adsUsd * answers.adsRate || 0)} in Expenses.</p>
+              <p className="text-sm text-ink-soft">{answers.adsUsd > 0 && !answers.adsRate ? 'Enter the rate to count the ads in the report.' : `Records ${rupees(answers.adsUsd * answers.adsRate || 0)} in Expenses.`}</p>
             </>
           )}
         </Part>

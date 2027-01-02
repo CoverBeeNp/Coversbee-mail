@@ -455,6 +455,23 @@ describe('close_month', () => {
       expect(day).toEqual({ revenue: 600, expenses: 14000 })
       await expect(db.query(`select close_month($1::jsonb)`, [closing(category)])).rejects.toThrow(/already closed/)
     }))
+  it('updates its figures, keeping the balance, the notes, the earlier version and every other month', () =>
+    inRollback(db, async () => {
+      await db.query(`select close_month($1::jsonb)`, [closing(await addCategory())])
+      await db.query(`update monthly_statements set notes = 'Kept'`)
+      await db.query(`insert into monthly_statements select (jsonb_populate_record(m, jsonb_build_object('month', '2026-10', 'id', gen_random_uuid()))).* from monthly_statements m`)
+      await db.query(`insert into month_reports select (jsonb_populate_record(r, '{"month":"2026-10","figures":{"rate":140}}'::jsonb)).* from month_reports r`)
+      const other = () => db.query(`select to_jsonb(m) as statement, r.figures from monthly_statements m join month_reports r using (month) where month = '2026-10'`)
+      const before = await other()
+      expect(before).toHaveLength(1)
+      const statement = { revenue: 600, expenses: 13900, profit: -13300, margin_percent: 0, closing_balance: 1, category_breakdown: [], top_products: [], top_colors: [], top_device_models: [] }
+      await db.query(`select update_month_figures($1::jsonb)`, [JSON.stringify({ month: '2026-11', statement, figures: { month: '2026-11', newer: true } })])
+      expect(await db.query(`select expenses::float8 as expenses, closing_balance::float8 as balance, notes from monthly_statements where month = '2026-11'`)).toEqual([{ expenses: 13900, balance: 162600, notes: 'Kept' }])
+      expect(await db.query(`select figures ->> 'newer' as newer from month_reports where month = '2026-11'`)).toEqual([{ newer: 'true' }])
+      expect(await db.query(`select (statement ->> 'expenses')::float8 as expenses, figures ->> 'newer' as newer from month_versions`)).toEqual([{ expenses: 14000, newer: null }])
+      expect(await other()).toEqual(before)
+      await expect(db.query(`select update_month_figures('{"month":"2020-01"}'::jsonb)`)).rejects.toThrow(/not saved/)
+    }))
   it('saves nothing when any part fails', () =>
     inRollback(db, async () => {
       const category = await addCategory()
@@ -467,6 +484,17 @@ describe('close_month', () => {
     inRollback(db, async () => {
       await db.query('set local role anon')
       await expect(db.query(`select close_month('{}'::jsonb)`)).rejects.toThrow(/permission denied/)
+    }))
+})
+
+describe('expense_bills', () => {
+  it('go with their expense', () =>
+    inRollback(db, async () => {
+      const [category] = await db.query<{ id: string }>(`insert into expense_categories (name) values ('Bill test') returning id`)
+      const [expense] = await db.query<{ id: string }>(`insert into expenses (category_id, amount, expense_date) values ($1, 100, '2026-11-09') returning id`, [category.id])
+      await db.query(`insert into expense_bills (expense_id, path, name, size_bytes) values ($1, 'a/b.pdf', 'b.pdf', 10)`, [expense.id])
+      await db.query(`delete from expenses where id = $1`, [expense.id])
+      expect(await db.query(`select 1 from expense_bills`)).toEqual([])
     }))
 })
 
@@ -498,6 +526,8 @@ describe('access', () => {
     'sales_targets',
     'expense_repayments',
     'month_reports',
+    'month_versions',
+    'expense_bills',
     'automatic_emails',
     'order_offers',
     'events',
