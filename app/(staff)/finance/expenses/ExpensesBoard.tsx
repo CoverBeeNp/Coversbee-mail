@@ -185,8 +185,8 @@ function EntryRow({ row }: { row: Spend }) {
   const [opened, setOpened] = useState<number | null>(null)
   const payBack = row.payBack && <span className={row.payBack.startsWith('To pay back') ? 'badge-gold mt-1' : 'mt-0.5 block text-xs text-muted'}>{row.payBack}</span>
   const bills = row.bills.length > 0 && (
-    <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
-      {row.bills.map((bill, i) => <BillLink key={bill.id} bill={bill} onOpen={() => setOpened(i)}>{row.bills.length > 1 ? `Bill ${i + 1}` : 'Bill'}</BillLink>)}
+    <span className="my-1.5 flex flex-wrap gap-2 md:mb-0">
+      {row.bills.map((bill, i) => <BillLink key={bill.id} bill={bill} className="inline-flex items-center rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-gold-text transition-colors hover:border-gold-dark md:px-2 md:py-0.5" onOpen={() => setOpened(i)}>{row.bills.length > 1 ? `Bill ${i + 1}` : 'Bill'}</BillLink>)}
     </span>
   )
   const actions = (
@@ -202,7 +202,7 @@ function EntryRow({ row }: { row: Spend }) {
         <span className="font-medium text-ink">{row.paidTo || row.category}</span>
         {row.note && <span className="block text-xs text-muted">{row.note}</span>}
         {bills}
-        {opened !== null && <BillWindow bills={row.bills} start={opened} onClose={() => setOpened(null)} />}
+        {opened !== null && <BillWindow bills={row.bills} start={opened} owner={{ who: row.paidTo || row.category, date: row.date, amount: row.amount }} onClose={() => setOpened(null)} />}
         <span className="mt-0.5 block text-xs text-muted md:hidden">{formatPeriod(row.date)}, {row.category}{row.paidBy && `, by ${row.paidBy}`}</span>
         <span className="block md:hidden">{payBack}</span>
         <span className="mt-1.5 block md:hidden">{actions}</span>
