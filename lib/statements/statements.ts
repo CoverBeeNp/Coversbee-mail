@@ -9,6 +9,7 @@ import type { ExpenseBreakdownRow } from '@/lib/analytics/expenseBreakdown'
 import { nepalToday } from '@/lib/nepalTime'
 import { buildStatement } from './buildStatement'
 import { nextMonthKey } from './monthKey'
+import { statementFromRow, type StatementRow } from './statementRow'
 
 export type StatementSummary = {
   month: string
@@ -32,48 +33,6 @@ export type MonthlyStatement = StatementSummary & {
   topDeviceModels: DeviceModelPerformance[]
   // Null until staff write some here. A closed month's report can hold its own.
   notes: string | null
-}
-
-type StatementRow = {
-  month: string
-  revenue: number
-  expenses: number
-  profit: number
-  margin_percent: number
-  prev_month_revenue: number | null
-  prev_month_profit: number | null
-  opening_balance: number | null
-  closing_balance: number
-  balance_as_of: string
-  return_amount: number
-  category_breakdown: ExpenseBreakdownRow[]
-  top_products: ProductPerformance[]
-  top_colors: ColorPerformance[]
-  top_device_models: DeviceModelPerformance[]
-  generated_at: string
-  notes?: string | null
-}
-
-function fromRow(row: StatementRow): MonthlyStatement {
-  return {
-    month: row.month,
-    revenue: row.revenue,
-    expenses: row.expenses,
-    profit: row.profit,
-    marginPercent: row.margin_percent,
-    prevMonthRevenue: row.prev_month_revenue,
-    prevMonthProfit: row.prev_month_profit,
-    openingBalance: row.opening_balance,
-    closingBalance: row.closing_balance,
-    balanceAsOf: row.balance_as_of,
-    returnAmount: row.return_amount,
-    categoryBreakdown: row.category_breakdown,
-    topProducts: row.top_products,
-    topColors: row.top_colors,
-    topDeviceModels: row.top_device_models,
-    generatedAt: row.generated_at,
-    notes: row.notes ?? null,
-  }
 }
 
 const SUMMARY_COLUMNS = 'month, revenue, expenses, profit, margin_percent, closing_balance, return_amount, generated_at'
@@ -102,7 +61,7 @@ export async function getStatement(month: string): Promise<MonthlyStatement | nu
   const supabase = createServiceClient()
   const { data, error } = await supabase.from('monthly_statements').select('*').eq('month', month).maybeSingle()
   if (error) throw error
-  return data ? fromRow(data as unknown as StatementRow) : null
+  return data ? statementFromRow(data as unknown as StatementRow) : null
 }
 
 export async function deleteStatement(month: string): Promise<void> {

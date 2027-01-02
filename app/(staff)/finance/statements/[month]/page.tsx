@@ -3,6 +3,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getStatement } from '@/lib/statements/statements'
 import { getMonthReport } from '@/lib/closing/closeMonth'
+import { getVersion, listVersions } from '@/lib/closing/updateFigures'
+import { getDailyMetrics } from '@/lib/reports/cachedReports'
+import { monthlyFromDaily } from '@/lib/metrics/dailyMetrics'
 import { requireUser } from '@/lib/auth/requireUser'
 import { createServiceClient } from '@/lib/supabase/server'
 import { loadTiming } from '@/lib/statements/loadTiming'
@@ -12,7 +15,8 @@ import { MonthReportView } from '../MonthReportView'
 import { DeleteStatementButton } from './DeleteStatementButton'
 import { NotesSection } from './NotesSection'
 import { PrintButton } from './PrintButton'
-import { formatCount, formatDate, formatMonthLong, formatPercent, formatRupees } from '@/lib/format'
+import { UpdateFigures } from './UpdateFigures'
+import { formatCount, formatDate, formatMonthLong, formatNepalTime, formatPercent, formatRupees } from '@/lib/format'
 import { toCsv } from '@/lib/csv'
 import { ExportCsvButton } from '../../ExportCsvButton'
 import { Figures, NumberTable, ReportSection, ReportSheet, type NumberRow } from '../ReportSheet'
@@ -32,12 +36,18 @@ export async function generateMetadata({ params }: { params: Promise<{ month: st
   return { title: /^\d{4}-\d{2}/.test(month) ? `${formatMonthLong(month)} statement` : 'Statement' }
 }
 
-export default async function StatementDetailPage({ params }: { params: Promise<{ month: string }> }) {
+export default async function StatementDetailPage({ params, searchParams }: { params: Promise<{ month: string }>; searchParams: Promise<{ version?: string }> }) {
   await requireUser()
   const { month } = await params
-  const [statement, closed, timing] = await Promise.all([getStatement(month), getMonthReport(month), loadTiming(createServiceClient())])
-  if (!statement) notFound()
+  const { version } = await searchParams
+  const [current, report, timing, versions, earlier, daily] = await Promise.all([getStatement(month), getMonthReport(month), loadTiming(createServiceClient()), listVersions(month), version ? getVersion(month, version) : null, getDailyMetrics()])
+  if (!current || (version && !earlier)) notFound()
+  // An earlier version stands in for the month's own figures, to read only.
+  const statement = earlier?.statement ?? current
+  const closed = earlier ? (earlier.report && { report: earlier.report, closedAt: earlier.savedAt }) : report
   const notes = statement.notes ?? closed?.report.notes ?? ''
+  const now = monthlyFromDaily(daily).find((row) => row.month === month)
+  const changed = Math.abs((now?.revenue ?? 0) - (now?.expenses ?? 0) - current.returnAmount - current.profit) >= 1
 
   // Less ads still to be paid back at the time, as on Statements.
   const adsOwed = sumOwed(timing.adsOwedAt(month))
@@ -67,18 +77,23 @@ export default async function StatementDetailPage({ params }: { params: Promise<
   )
 
   const ofExpenses = (value: number) => (statement.expenses > 0 ? formatPercent((value / statement.expenses) * 100) : '—')
-  const note = `${closed ? `Closed ${formatDate(closed.closedAt)}` : `Generated ${formatDate(statement.generatedAt)}`}. The figures are locked as they were that day.`
+  const updated = versions.length > 0 ? ` Updated ${formatNepalTime(statement.generatedAt)}.` : ''
+  const note = earlier
+    ? `An earlier version, from ${formatNepalTime(earlier.savedAt)}. Newer figures have taken its place.`
+    : `${closed ? `Closed ${formatDate(closed.closedAt)}.` : updated ? '' : `Generated ${formatDate(statement.generatedAt)}.`}${updated} The figures stay as they were that day until someone updates them.`.trim()
 
   return (
     <div className="page-narrow space-y-4 print:max-w-none print:p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href="/finance/statements" className="text-link text-sm">Back to Statements</Link>
+        {earlier ? <Link href={`/finance/statements/${month}`} className="text-link text-sm">Back to the latest version</Link> : <Link href="/finance/statements" className="text-link text-sm">Back to Statements</Link>}
         <div className="flex flex-wrap gap-2">
-          <DeleteStatementButton month={statement.month} />
+          {!earlier && <DeleteStatementButton month={statement.month} />}
           <ExportCsvButton filename={`statement-${statement.month}.csv`} csv={csv} />
           <PrintButton />
         </div>
       </div>
+
+      {!earlier && <UpdateFigures month={month} changed={changed} />}
 
       <ReportSheet kind={closed ? 'Monthly business financial report' : 'Monthly financial statement'} title={formatMonthLong(statement.month)} note={note}>
         {closed ? <MonthReportView report={{ ...closed.report, notes: '' }} /> : (
@@ -126,8 +141,14 @@ export default async function StatementDetailPage({ params }: { params: Promise<
             </div>
           </div>
         )}
-        <NotesSection month={statement.month} notes={notes} />
+        {!earlier && <NotesSection month={statement.month} notes={notes} />}
       </ReportSheet>
+
+      {!earlier && versions.length > 0 && (
+        <p className="text-sm text-muted print:hidden">
+          Earlier versions: {versions.map((v, i) => <span key={v.id}>{i > 0 && ', '}<Link className="text-link" href={`/finance/statements/${month}?version=${v.id}`}>{formatNepalTime(v.savedAt)}</Link></span>)}
+        </p>
+      )}
     </div>
   )
 }

@@ -8,6 +8,9 @@ import { saveRepayment, type Repayment } from '@/lib/expenses/repayments'
 import { BUSINESS_PAYER, isBusinessPayer } from '@/lib/statements/paidBy'
 import type { ExpenseCategory } from '@/lib/expenses/categories'
 import { useModalClose } from '../Modal'
+import { uploadBill } from '@/lib/expenses/uploadBill'
+import type { Bill } from '@/lib/expenses/billFiles'
+import { BillsField } from './BillsField'
 import { RepaidTo } from '../RepaidTo'
 
 export function ExpenseForm({
@@ -15,11 +18,13 @@ export function ExpenseForm({
   existing,
   repayment,
   people,
+  bills = [],
 }: {
   categories: ExpenseCategory[]
   existing?: Expense
   repayment?: Repayment
   people: string[]
+  bills?: Bill[]
 }) {
   const router = useRouter()
   const closeModal = useModalClose()
@@ -33,6 +38,7 @@ export function ExpenseForm({
   const [owed, setOwed] = useState(repayment !== undefined)
   const [repayTo, setRepayTo] = useState(repayment?.repayTo ?? '')
   const [paidBackOn, setPaidBackOn] = useState(repayment?.paidOn ?? '')
+  const [files, setFiles] = useState<File[]>([])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Set once a new expense is saved, so trying again doesn't add it twice.
@@ -61,6 +67,19 @@ export function ExpenseForm({
           setError(`The expense is saved. ${problem}`)
           return
         }
+      }
+      // One at a time, and each leaves the list once it is saved, so trying again
+      // doesn't add it twice.
+      const problems: string[] = []
+      let waiting = files
+      for (const file of files) {
+        const problem = await uploadBill(id, file).catch(() => `"${file.name}" didn't upload. Check your connection.`)
+        if (problem) problems.push(problem)
+        else setFiles((waiting = waiting.filter((other) => other !== file)))
+      }
+      if (problems.length > 0) {
+        setError(`The expense is saved, but not every bill. ${problems.join(' ')}`)
+        return
       }
       if (existing) router.push('/finance/expenses')
       else {
@@ -123,9 +142,10 @@ export function ExpenseForm({
         <label className="field-label" htmlFor="note">Description</label>
         <input id="note" type="text" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+      <BillsField saved={bills} files={files} onFiles={setFiles} disabled={pending} />
       {error && <p className="alert-error" role="alert">{error}</p>}
       <button type="submit" className="btn-primary" disabled={pending || !categoryId}>
-        {existing ? 'Save changes' : 'Add expense'}
+        {pending ? 'Saving…' : existing ? 'Save changes' : 'Add expense'}
       </button>
     </form>
   )

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { categoryTotals, groupByMonth, matchesSpend, spendByMonth, type Spend } from './spending'
 
-const row = (id: string, date: string, category: string, amount: number, paidBy = 'Coversbee', paidTo = 'Shop'): Spend => ({ id, date, category, amount, paidBy, paidTo, amountUsd: null, note: null, payBack: null })
+const row = (id: string, date: string, category: string, amount: number, paidBy = 'Coversbee', paidTo = 'Shop'): Spend => ({ id, date, category, amount, paidBy, paidTo, amountUsd: null, note: null, payBack: null, bills: [] })
 const rows = [row('a', '2026-11-30', 'Stock', 100), row('b', '2026-11-02', 'Ads', 30, 'Asha', 'Meta'), row('c', '2026-09-10', 'Stock', 50, 'CoversBee ')]
 const none = { category: null, paidBy: null, text: '' }
 

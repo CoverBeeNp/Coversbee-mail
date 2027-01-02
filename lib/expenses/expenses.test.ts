@@ -11,7 +11,9 @@ const listRow = {
   amount_usd: null,
 }
 const order = vi.fn().mockResolvedValue({ data: [listRow], error: null })
-const select = vi.fn(() => ({ order }))
+const bills = vi.fn().mockResolvedValue({ data: [{ path: 'e1/a.pdf' }], error: null })
+const select = vi.fn(() => ({ order, eq: bills }))
+const removeFiles = vi.fn().mockResolvedValue({ error: null })
 
 const insertSelectSingle = vi.fn().mockResolvedValue({ data: listRow, error: null })
 const insertSelect = vi.fn(() => ({ single: insertSelectSingle }))
@@ -30,7 +32,7 @@ const from = vi.fn(() => ({ select, insert, update, delete: del }))
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('@/lib/auth/requireUser', () => ({ requireUser: async () => ({ id: 'staff-1' }) }))
 vi.mock('@/lib/supabase/server', () => ({
-  createServiceClient: () => ({ from }),
+  createServiceClient: () => ({ from, storage: { from: () => ({ remove: removeFiles }) } }),
 }))
 
 import { listExpenses, createExpense, updateExpense, deleteExpense } from './expenses'
@@ -97,8 +99,9 @@ describe('expenses', () => {
     expect(updateEq).toHaveBeenCalledWith('id', 'e1')
   })
 
-  it('deletes an expense', async () => {
+  it('deletes an expense and the files of its bills', async () => {
     await deleteExpense('e1')
     expect(deleteEq).toHaveBeenCalledWith('id', 'e1')
+    expect(removeFiles).toHaveBeenCalledWith(['e1/a.pdf'])
   })
 })

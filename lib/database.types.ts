@@ -171,6 +171,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"expense_bills": {
+                  Row: {
+                    "created_at": string,"expense_id": string,"id": string,"name": string,"path": string,"size_bytes": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expense_id": string,"id"?: string,"name": string,"path": string,"size_bytes": number
+                  }
+                  Update: {
+                    "created_at"?: string,"expense_id"?: string,"id"?: string,"name"?: string,"path"?: string,"size_bytes"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "expense_bills_expense_id_fkey"
+      columns: ["expense_id"]
+isOneToOne: false
+      referencedRelation: "expenses"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"expense_categories": {
                   Row: {
                     "created_at": string,"id": string,"name": string
@@ -283,6 +303,26 @@ isOneToOne: false
       foreignKeyName: "month_reports_month_fkey"
       columns: ["month"]
 isOneToOne: true
+      referencedRelation: "monthly_statements"
+      referencedColumns: ["month"]
+    }
+                  ]
+                },"month_versions": {
+                  Row: {
+                    "figures": Json | null,"id": string,"month": string,"replaced_at": string,"saved_at": string,"statement": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "figures"?: Json | null,"id"?: string,"month": string,"replaced_at"?: string,"saved_at": string,"statement": NonNullable<Json>
+                  }
+                  Update: {
+                    "figures"?: Json | null,"id"?: string,"month"?: string,"replaced_at"?: string,"saved_at"?: string,"statement"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "month_versions_month_fkey"
+      columns: ["month"]
+isOneToOne: false
       referencedRelation: "monthly_statements"
       referencedColumns: ["month"]
     }
@@ -601,6 +641,9 @@ isOneToOne: false
                            },
 "raw_number":
 { Args: { "value": Json }; Returns: number
+                           },
+"update_month_figures":
+{ Args: { "p": Json }; Returns: undefined
                            }
           }
           Enums: {

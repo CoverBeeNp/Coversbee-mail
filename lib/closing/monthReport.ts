@@ -7,7 +7,7 @@ import { normalizeKey } from '@/lib/analytics/nameGrouping'
 export const PACKAGING_PER_ITEM = 20
 
 // paidBack: ads someone else paid that the business pays back, so its own cost.
-export type RecordedCost = { paidBack: boolean; what: string; amount: number; paidBy: string | null; isAd: boolean; isCancelled: boolean }
+export type RecordedCost = { paidBack: boolean; what: string; amount: number; amountUsd?: number | null; paidBy: string | null; isAd: boolean; isCancelled: boolean }
 
 // What the app already knows about the month.
 export type MonthFacts = {
@@ -107,7 +107,10 @@ export function buildMonthReport(facts: MonthFacts, answers: MonthAnswers): Mont
   const total = round(facts.website + facts.staff + outside)
 
   const newAds = added.find((c) => c.kind === 'ads')
-  const ads = newAds?.amount ?? facts.costs.filter((c) => c.isAd).reduce((sum, c) => sum + c.amount, 0)
+  const savedAds = facts.costs.filter((c) => c.isAd)
+  const ads = newAds?.amount ?? savedAds.reduce((sum, c) => sum + c.amount, 0)
+  // Known only when every ad expense has its dollars.
+  const savedUsd = savedAds.length > 0 && savedAds.every((c) => c.amountUsd) ? round(savedAds.reduce((sum, c) => sum + c.amountUsd!, 0)) : null
   const packaging = units * answers.packagingPerItem
   const cancelledDelivery = facts.costs.filter((c) => c.isCancelled).reduce((sum, c) => sum + c.amount, 0) + answers.cancelledDelivery
   const runningTotal = round(facts.productCost + ads + packaging + cancelledDelivery)
@@ -134,7 +137,7 @@ export function buildMonthReport(facts: MonthFacts, answers: MonthAnswers): Mont
     sales: { total, website: facts.website, staff: facts.staff, outside, last: facts.lastRevenue },
     running: {
       productCost: facts.productCost, unitsWithoutCost: facts.unitsWithoutCost, ads,
-      adsUsd: newAds?.amountUsd ?? null, adsRate: newAds ? answers.adsRate : null,
+      adsUsd: newAds ? newAds.amountUsd : savedUsd, adsRate: newAds ? answers.adsRate : savedUsd ? round(ads / savedUsd) : null,
       packaging, packagingPerItem: answers.packagingPerItem, cancelledDelivery,
       total: runningTotal, profit, margin: total > 0 ? (profit / total) * 100 : 0, lastProfit: facts.lastProfit,
     },
@@ -153,6 +156,27 @@ export function buildMonthReport(facts: MonthFacts, answers: MonthAnswers): Mont
     nextTarget: answers.nextTarget,
     notes: answers.notes.trim(),
   }
+}
+
+// A report as stored, in today's shape. Ones saved before who is owed was kept
+// hold only the total.
+export function readReport(figures: unknown): MonthReport {
+  const report = structuredClone(figures) as MonthReport
+  const owed = report.bank.owed as Owed[] | number
+  report.bank.adsOwed ??= []
+  if (typeof owed === 'number') report.bank.owed = owed > 0 ? [{ name: 'whoever paid', amount: owed }] : []
+  return report
+}
+
+// The same report from today's sales and expenses. What staff typed in when
+// closing stays: the balance, packaging, next target and notes. The costs they
+// added are in Expenses since then, so they come from there.
+export function rebuildReport(facts: MonthFacts, old: MonthReport): MonthReport {
+  return buildMonthReport(facts, {
+    daraz: 0, darazItems: 0, adsUsd: 0, adsRate: 0, adsPaidBy: '', adsOwed: false, adsRepayTo: '', salary: 0, cancelledDelivery: 0, others: [],
+    packagingPerItem: old.running.packagingPerItem, bank: old.bank.bank + old.bank.courier, courier: old.bank.courier, unpaid: old.bank.unpaid,
+    nextTarget: old.nextTarget, notes: old.notes,
+  })
 }
 
 // What is wrong with the answers, or null.
