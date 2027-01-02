@@ -8,6 +8,8 @@ let arrived: { size: number } | null
 let insertError: any
 const inserted: any[] = []
 const removed: string[] = []
+const deleted: any[] = []
+let deleteError: any
 
 vi.mock('@/lib/auth/requireUser', () => ({ requireUser: async () => ({}) }))
 vi.mock('@/lib/supabase/server', () => ({
@@ -15,6 +17,7 @@ vi.mock('@/lib/supabase/server', () => ({
     from: (table: string) => ({
       select: () => ({ eq: () => (table === 'expenses' ? { maybeSingle: async () => ({ data: { id: EXPENSE }, error: null }) } : Promise.resolve({ count, error: null })) }),
       insert: async (row: any) => { inserted.push(row); return { error: insertError } },
+      delete: () => ({ eq: (_: string, id: string) => ({ eq: (__: string, expense: string) => ({ select: async () => { deleted.push([id, expense]); return deleteError ? { data: null, error: deleteError } : { data: [{ path: 'old.pdf' }], error: null } } }) }) }),
     }),
     storage: {
       getBucket: async (name: string) => ({ error: buckets.includes(name) ? null : { message: 'Bucket not found' } }),
@@ -38,6 +41,8 @@ beforeEach(() => {
   insertError = null
   inserted.length = 0
   removed.length = 0
+  deleted.length = 0
+  deleteError = null
 })
 
 it('takes PDFs and photos up to the limit', () => {
@@ -74,6 +79,24 @@ describe('adding a bill', () => {
     expect(await finishBill(EXPENSE, path, 'a')).toMatch(/over 2 MB/)
     expect(removed).toEqual([path])
     expect(inserted).toEqual([])
+  })
+  it('replaces a bill only once the new one is saved, even on a full expense', async () => {
+    count = 10
+    expect(await startBill(EXPENSE, 'new.pdf', 'application/pdf', 100, true)).toHaveProperty('path')
+    const path = `${EXPENSE}/22222222-2222-4222-8222-222222222222.pdf`
+    arrived = null
+    expect(await finishBill(EXPENSE, path, 'new.pdf', 'old-id')).toMatch(/didn't arrive/)
+    arrived = { size: 900 }
+    insertError = { message: 'no' }
+    expect(await finishBill(EXPENSE, path, 'new.pdf', 'old-id')).toMatch(/Couldn't add/)
+    expect(deleted).toEqual([])
+    removed.length = 0
+    insertError = null
+    expect(await finishBill(EXPENSE, path, 'new.pdf', 'old-id')).toBeNull()
+    expect(deleted).toEqual([['old-id', EXPENSE]])
+    expect(removed).toEqual(['old.pdf'])
+    deleteError = { message: 'no' }
+    expect(await finishBill(EXPENSE, path, 'new.pdf', 'old-id')).toMatch(/new bill is saved/)
   })
   it('deletes the file when it cannot be recorded', async () => {
     insertError = { message: 'no' }

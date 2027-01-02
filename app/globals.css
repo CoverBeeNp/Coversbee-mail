@@ -151,6 +151,9 @@ body {
   .modal-wide {
     @apply w-[calc(100%-2rem)] max-w-xl p-0;
   }
+  .modal-bill {
+    @apply w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden p-0;
+  }
   .modal-dialog::backdrop {
     @apply bg-ink/40;
   }

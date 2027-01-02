@@ -15,21 +15,21 @@ export async function listBills(expenseId?: string): Promise<Bill[]> {
   await requireUser()
   const bills: Bill[] = []
   for (let from = 0; ; from += 1000) {
-    let query = createServiceClient().from('expense_bills').select('id, expense_id, name, size_bytes')
+    let query = createServiceClient().from('expense_bills').select('id, expense_id, name, size_bytes, path')
     if (expenseId) query = query.eq('expense_id', expenseId)
     const { data, error } = await query.order('created_at').order('id').range(from, from + 999)
     if (error) {
       if (MISSING_TABLE.includes(error.code)) return []
       throw new Error(`Failed to load the bills: ${error.message}`)
     }
-    bills.push(...data.map((row) => ({ id: row.id, expenseId: row.expense_id, name: row.name, sizeBytes: row.size_bytes })))
+    bills.push(...data.map((row) => ({ id: row.id, expenseId: row.expense_id, name: row.name, sizeBytes: row.size_bytes, isPdf: row.path.endsWith('.pdf') })))
     if (data.length < 1000) return bills
   }
 }
 
 // A one-time place to upload one file to. The browser sends it straight to
-// storage, because a request to the app can't hold a photo or a long PDF.
-export async function startBill(expenseId: string, name: string, type: string, size: number): Promise<{ path: string; token: string } | { problem: string }> {
+// storage. replacing: one bill goes as this one comes, so a full expense is fine.
+export async function startBill(expenseId: string, name: string, type: string, size: number, replacing = false): Promise<{ path: string; token: string } | { problem: string }> {
   await requireUser()
   const problem = billProblem(name, type, size)
   if (problem) return { problem }
@@ -40,7 +40,7 @@ export async function startBill(expenseId: string, name: string, type: string, s
   ])
   if (existing.error) return { problem: MISSING_TABLE.includes(existing.error.code) || !existing.error.code ? NOT_READY : `Couldn't add the bill: ${existing.error.message}` }
   if (expense.error || !expense.data) return { problem: 'This expense no longer exists.' }
-  if ((existing.count ?? 0) >= BILLS_PER_EXPENSE) return { problem: `An expense can have up to ${BILLS_PER_EXPENSE} bills.` }
+  if ((existing.count ?? 0) >= BILLS_PER_EXPENSE + (replacing ? 1 : 0)) return { problem: `An expense can have up to ${BILLS_PER_EXPENSE} bills.` }
 
   const path = `${expense.data.id}/${randomUUID()}.${BILL_TYPES[type]}`
   if ((await supabase.storage.getBucket(BILLS_BUCKET)).error) {
@@ -52,8 +52,9 @@ export async function startBill(expenseId: string, name: string, type: string, s
   return upload.error ? { problem: `Couldn't add the bill: ${upload.error.message}` } : { path, token: upload.data.token }
 }
 
-// Records an uploaded file, once storage has it. Returns what went wrong, or null.
-export async function finishBill(expenseId: string, path: string, name: string): Promise<string | null> {
+// Records an uploaded file, once storage has it. The bill it replaces goes only
+// after that, so a failed upload loses nothing. Returns what went wrong, or null.
+export async function finishBill(expenseId: string, path: string, name: string, replaces?: string): Promise<string | null> {
   await requireUser()
   if (typeof path !== 'string' || !PATH.test(path) || !path.startsWith(`${expenseId}/`)) return "Couldn't add the bill. Try again."
   const supabase = createServiceClient()
@@ -65,7 +66,13 @@ export async function finishBill(expenseId: string, path: string, name: string):
     return `That file is over ${BILL_MAX_MB} MB.`
   }
   const { error } = await supabase.from('expense_bills').insert({ expense_id: expenseId, path, name: String(name ?? '').trim().slice(0, 200) || 'Bill', size_bytes: file.data.size })
-  if (!error) return null
+  if (!error) {
+    if (!replaces) return null
+    const old = await supabase.from('expense_bills').delete().eq('id', replaces).eq('expense_id', expenseId).select('path')
+    if (old.error) return `The new bill is saved, but the old one couldn't be removed: ${old.error.message}`
+    await deleteBillFiles(supabase, old.data.map((row) => row.path))
+    return null
+  }
   await supabase.storage.from(BILLS_BUCKET).remove([path])
   return `Couldn't add the bill: ${error.message}`
 }

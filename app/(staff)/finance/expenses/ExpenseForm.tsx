@@ -142,7 +142,7 @@ export function ExpenseForm({
         <label className="field-label" htmlFor="note">Description</label>
         <input id="note" type="text" className="field-input" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <BillsField saved={bills} files={files} onFiles={setFiles} disabled={pending} />
+      <BillsField saved={bills} owner={existing && { who: existing.paidTo || 'Expense', date: existing.expenseDate, amount: Number(existing.amount) }} files={files} onFiles={setFiles} disabled={pending} />
       {error && <p className="alert-error" role="alert">{error}</p>}
       <button type="submit" className="btn-primary" disabled={pending || !categoryId}>
         {pending ? 'Saving…' : existing ? 'Save changes' : 'Add expense'}
