@@ -13,6 +13,7 @@ import { BarList, CHART_CURSOR, ChartCard, ChartLegend, ChartTip, Choice } from 
 import { StatTile } from '../../StatTile'
 import { ExportCsvButton } from '../ExportCsvButton'
 import { DeleteExpenseButton } from './DeleteExpenseButton'
+import { BillLink, BillWindow } from './BillPreview'
 
 type Period = '6' | '12' | 'all'
 const PERIODS: { key: Period; label: string }[] = [
@@ -181,10 +182,11 @@ export function ExpensesBoard({ rows, thisMonth }: { rows: Spend[]; thisMonth: s
 }
 
 function EntryRow({ row }: { row: Spend }) {
+  const [opened, setOpened] = useState<number | null>(null)
   const payBack = row.payBack && <span className={row.payBack.startsWith('To pay back') ? 'badge-gold mt-1' : 'mt-0.5 block text-xs text-muted'}>{row.payBack}</span>
   const bills = row.bills.length > 0 && (
     <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
-      {row.bills.map((id, i) => <a key={id} href={`/api/bills/${id}`} target="_blank" rel="noreferrer" className="text-link" aria-label={`Open bill ${i + 1} for ${row.paidTo ?? 'expense'}, ${formatPeriod(row.date)}`}>{row.bills.length > 1 ? `Bill ${i + 1}` : 'Bill'}</a>)}
+      {row.bills.map((bill, i) => <BillLink key={bill.id} bill={bill} onOpen={() => setOpened(i)}>{row.bills.length > 1 ? `Bill ${i + 1}` : 'Bill'}</BillLink>)}
     </span>
   )
   const actions = (
@@ -200,6 +202,7 @@ function EntryRow({ row }: { row: Spend }) {
         <span className="font-medium text-ink">{row.paidTo || row.category}</span>
         {row.note && <span className="block text-xs text-muted">{row.note}</span>}
         {bills}
+        {opened !== null && <BillWindow bills={row.bills} start={opened} onClose={() => setOpened(null)} />}
         <span className="mt-0.5 block text-xs text-muted md:hidden">{formatPeriod(row.date)}, {row.category}{row.paidBy && `, by ${row.paidBy}`}</span>
         <span className="block md:hidden">{payBack}</span>
         <span className="mt-1.5 block md:hidden">{actions}</span>

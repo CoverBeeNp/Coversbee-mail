@@ -30,15 +30,16 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
-// Returns what went wrong, or null when the bill is saved.
-export async function uploadBill(expenseId: string, original: File): Promise<string | null> {
+// replaces: the id of the bill this one takes the place of. Returns what went
+// wrong, or null when the bill is saved.
+export async function uploadBill(expenseId: string, original: File, replaces?: string): Promise<string | null> {
   // The limit is on the file as picked, not on what it shrinks to.
   const problem = billProblem(original.name, original.type, original.size)
   if (problem) return problem
   const file = await shrink(original)
-  const place = await startBill(expenseId, file.name, file.type, file.size)
+  const place = await startBill(expenseId, file.name, file.type, file.size, replaces !== undefined)
   if ('problem' in place) return place.problem
   const { error } = await createBrowserClient().storage.from('bills').uploadToSignedUrl(place.path, place.token, file, { contentType: file.type })
   if (error) return `"${original.name}" didn't upload: ${error.message}`
-  return finishBill(expenseId, place.path, file.name)
+  return finishBill(expenseId, place.path, file.name, replaces)
 }

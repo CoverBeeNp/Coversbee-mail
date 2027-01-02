@@ -4,7 +4,7 @@ export const BILL_MAX_MB = 2
 export const BILL_MAX_BYTES = BILL_MAX_MB * 1024 * 1024
 export const BILLS_PER_EXPENSE = 10
 
-export type Bill = { id: string; expenseId: string; name: string; sizeBytes: number }
+export type Bill = { id: string; expenseId: string; name: string; sizeBytes: number; isPdf: boolean }
 
 // What is wrong with a file, or null.
 export function billProblem(name: unknown, type: unknown, size: unknown): string | null {

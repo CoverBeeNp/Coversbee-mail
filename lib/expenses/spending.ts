@@ -1,3 +1,4 @@
+import type { Bill } from './billFiles'
 import { normalizeKey } from '@/lib/analytics/nameGrouping'
 import { nextMonthKey } from '@/lib/statements/monthKey'
 
@@ -12,8 +13,7 @@ export type Spend = {
   amountUsd: number | null
   note: string | null
   payBack: string | null
-  // Ids of its bills.
-  bills: string[]
+  bills: Bill[]
 }
 
 export type SpendFilter = { category: string | null; paidBy: string | null; text: string }

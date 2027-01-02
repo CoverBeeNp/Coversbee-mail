@@ -3,6 +3,7 @@ import { listExpenses } from '@/lib/expenses/expenses'
 import { listExpenseCategories } from '@/lib/expenses/categories'
 import { listRepayments } from '@/lib/expenses/repayments'
 import { listBills } from '@/lib/expenses/bills'
+import type { Bill } from '@/lib/expenses/billFiles'
 import { bankTiming, isBusinessPayer, otherPayers } from '@/lib/statements/paidBy'
 import { nepalToday } from '@/lib/nepalTime'
 import type { Spend } from '@/lib/expenses/spending'
@@ -18,8 +19,8 @@ export const dynamic = 'force-dynamic'
 
 export default async function ExpensesPage() {
   const [expenses, categories, repayments, bills] = await Promise.all([listExpenses(), listExpenseCategories(), listRepayments(), listBills()])
-  const billsOf = new Map<string, string[]>()
-  for (const bill of bills) billsOf.set(bill.expenseId, [...(billsOf.get(bill.expenseId) ?? []), bill.id])
+  const billsOf = new Map<string, Bill[]>()
+  for (const bill of bills) billsOf.set(bill.expenseId, [...(billsOf.get(bill.expenseId) ?? []), bill])
   const categoryName = new Map(categories.map((c) => [c.id, c.name]))
   const today = nepalToday(new Date())
 
@@ -61,7 +62,7 @@ export default async function ExpensesPage() {
                 'Enter stock here when you pay for it. It counts in full that month, not as the cases sell.',
                 'When someone else pays, such as ads on a partner\'s card, enter it once under their name. Paying them back later is not a second expense: mark it as paid back, and Statements takes the money out of the bank that day. Ads being paid back come off the month-end balance straight away.',
                 'Only the rupee amount is added up. The dollar amount is for reference.',
-                'Photos and PDFs of bills can be added when you add or edit an expense. Only signed-in staff can open them, and deleting the expense deletes them.',
+                'Photos and PDFs of bills can be added when you add or edit an expense. Point at a bill to see which one it is, and press it to look closer. Replace or remove one on the Edit page. Only signed-in staff can open them, and deleting the expense deletes them.',
                 'Boosts paid to Meta count once they are entered here, by hand or by closing the month in Statements. Ads & sales shows what Meta reports.',
               ]}
             />
